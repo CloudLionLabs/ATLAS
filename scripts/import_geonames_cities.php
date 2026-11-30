@@ -4,7 +4,16 @@ declare(strict_types=1);
 define('BASE_PATH', dirname(__DIR__));
 require BASE_PATH . '/app/bootstrap.php';
 
-$zipPath = $argv[1] ?? base_path('storage/geo/cities15000.zip');
+// Dataset name: cities15000 (population >= 15,000), cities5000 (>= 5,000) or
+// cities1000 (>= 1,000). Pass it as the second argument when the zip has a
+// different name; the first argument is still the local zip path.
+$dataset = strtolower(trim((string) ($argv[2] ?? 'cities15000')));
+if (!in_array($dataset, ['cities15000', 'cities5000', 'cities1000'], true)) {
+    fwrite(STDERR, "Unsupported dataset: {$dataset} (use cities15000, cities5000 or cities1000)\n");
+    exit(1);
+}
+
+$zipPath = $argv[1] ?? base_path('storage/geo/' . $dataset . '.zip');
 $geoPath = (string) config('geo_database.path');
 $geoDir = dirname($geoPath);
 if (!is_dir($geoDir) && !mkdir($geoDir, 0775, true) && !is_dir($geoDir)) {
@@ -18,8 +27,8 @@ if (!is_dir($downloadDir) && !mkdir($downloadDir, 0775, true) && !is_dir($downlo
 }
 
 if (!is_file($zipPath)) {
-    echo "Downloading GeoNames cities15000.zip...\n";
-    $ch = curl_init('https://download.geonames.org/export/dump/cities15000.zip');
+    echo "Downloading GeoNames {$dataset}.zip...\n";
+    $ch = curl_init('https://download.geonames.org/export/dump/' . $dataset . '.zip');
     $fh = fopen($zipPath, 'wb');
     curl_setopt_array($ch, [
         CURLOPT_FILE => $fh,
@@ -43,13 +52,13 @@ if ($zip->open($zipPath) !== true) {
     fwrite(STDERR, "Cannot open zip: {$zipPath}\n");
     exit(1);
 }
-$entry = $zip->getFromName('cities15000.txt');
+$entry = $zip->getFromName($dataset . '.txt');
 $zip->close();
 if ($entry === false) {
-    fwrite(STDERR, "cities15000.txt not found in archive\n");
+    fwrite(STDERR, $dataset . ".txt not found in archive\n");
     exit(1);
 }
-$txtPath = $downloadDir . '/cities15000.txt';
+$txtPath = $downloadDir . '/' . $dataset . '.txt';
 file_put_contents($txtPath, $entry);
 unset($entry);
 
@@ -98,6 +107,28 @@ $pdo->exec('CREATE TABLE geo_meta (key TEXT PRIMARY KEY, value TEXT)');
 $pdo->beginTransaction();
 $insert = $pdo->prepare('INSERT INTO geo_cities (id, name, ascii_name, alternate_names, name_zh, country_code, admin1, admin1_name, latitude, longitude, population, timezone) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
 $zhNames = is_file(base_path('database/city_names_zh.php')) ? require base_path('database/city_names_zh.php') : [];
+// Normalise Chinese names to simplified so mixed sources do not alternate
+// between 圖盧茲 / 图卢兹. ICU is present on the deployment hosts; without it
+// the original name is kept.
+$zhTranslit = class_exists(\Transliterator::class) ? \Transliterator::create('Traditional-Simplified') : null;
+$normaliseZh = static function (?string $value) use ($zhTranslit): ?string {
+    if ($value === null || $value === '') return null;
+    $value = trim($value);
+    return $zhTranslit ? trim((string) $zhTranslit->transliterate($value)) : $value;
+};
+// Cities outside cities15000 have no entry in city_names_zh.php. Fall back to
+// the first purely Han alternate name (Korean/Japanese/Latin aliases are
+// skipped by the character test).
+$pickHanAlias = static function (string $alternates): ?string {
+    foreach (explode(',', $alternates) as $candidate) {
+        $candidate = trim($candidate);
+        if ($candidate === '' || mb_strlen($candidate) < 2 || mb_strlen($candidate) > 40) continue;
+        if (preg_match('/^[\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{3007}]+$/u', $candidate)) {
+            return $candidate;
+        }
+    }
+    return null;
+};
 $fh = fopen($txtPath, 'rb');
 $count = 0;
 $skipped = 0;
@@ -123,7 +154,10 @@ while (($row = fgetcsv($fh, 0, "\t", '"', '')) !== false) {
     if (strlen($alternates) > 20000) $alternates = substr($alternates, 0, 20000);
     // Use only names tagged with a Chinese language code. Searching the raw
     // alternate list would sometimes select a Japanese Kanji alias.
-    $nameZh = $zhNames[$id] ?? null;
+    $nameZh = $normaliseZh($zhNames[$id] ?? null);
+    if ($nameZh === null) {
+        $nameZh = $normaliseZh($pickHanAlias($alternates));
+    }
     $insert->execute([$id, $name, $ascii, $alternates, $nameZh, $country, $admin1, $admin1Name, $lat, $lng, $population, $timezone]);
     $count++;
 }
@@ -131,8 +165,8 @@ fclose($fh);
 $pdo->exec('CREATE INDEX idx_geo_cities_country_population ON geo_cities(country_code, population DESC)');
 $pdo->exec('CREATE INDEX idx_geo_cities_country_name ON geo_cities(country_code, name COLLATE NOCASE)');
 $meta = $pdo->prepare('INSERT INTO geo_meta (key, value) VALUES (?,?)');
-$meta->execute(['source', 'GeoNames cities15000']);
-$meta->execute(['source_url', 'https://download.geonames.org/export/dump/cities15000.zip']);
+$meta->execute(['source', 'GeoNames ' . $dataset]);
+$meta->execute(['source_url', 'https://download.geonames.org/export/dump/' . $dataset . '.zip']);
 $meta->execute(['city_count', (string) $count]);
 $meta->execute(['imported_at', now_utc()]);
 $pdo->commit();

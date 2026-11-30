@@ -54,7 +54,7 @@ final class ApiController extends Controller
             return $this->fail('QUERY_TOO_LONG', '城市搜索词过长', 422);
         }
         $limit = (int) ($_GET['limit'] ?? 20);
-        $limit = max(1, min(5000, $limit));
+        $limit = max(1, min(10000, $limit));
         $result = (new GeoCities())->search($q, $country, $limit);
         return $this->ok($result['cities'], [
             'available' => $result['available'],

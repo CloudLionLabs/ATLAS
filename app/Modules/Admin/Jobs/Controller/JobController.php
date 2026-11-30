@@ -215,9 +215,20 @@ final class JobController extends Controller
         $countries = db()->query('SELECT * FROM countries WHERE is_active = 1 ORDER BY name_en')->fetchAll();
         $regions = db()->query('SELECT r.*, c.iso2 FROM regions r JOIN countries c ON c.id = r.country_id WHERE r.is_active = 1 ORDER BY c.name_en, r.name')->fetchAll();
         $industries = db()->query('SELECT * FROM industries WHERE is_active = 1 ORDER BY name')->fetchAll();
-        $keywords = db()->prepare('SELECT k.*, c.iso2 FROM keywords k LEFT JOIN countries c ON c.id = k.country_id WHERE k.user_id = ? AND k.is_active = 1 ORDER BY k.keyword');
+        // Keywords are country-agnostic; country/location is chosen separately.
+        $keywords = db()->prepare('SELECT k.* FROM keywords k WHERE k.user_id = ? AND k.is_active = 1 ORDER BY k.language_code, k.keyword');
         $keywords->execute([$this->userId()]);
         $keywords = $keywords->fetchAll();
+        // Keywords are country-agnostic. The same phrase may exist several
+        // times because it was seeded per country, so keep one entry per
+        // phrase in the picker.
+        $seenKeywords = [];
+        $keywords = array_values(array_filter($keywords, static function ($kw) use (&$seenKeywords): bool {
+            $key = mb_strtolower(trim((string) $kw['keyword']));
+            if (isset($seenKeywords[$key])) return false;
+            $seenKeywords[$key] = true;
+            return true;
+        }));
 
         $defaultCountry = null;
         $defaultRegion = null;
@@ -239,7 +250,7 @@ final class JobController extends Controller
         $regionParam = isset($_GET['region']) ? (int) $_GET['region'] : null;
         $selectedKeyword = (int) ($_GET['keyword'] ?? 0);
         $selectedCountry = $countryParam ?? (int) ($defaultCountry['id'] ?? 0);
-        $selectedRegion = $regionParam ?? (($countryParam === null && !$selectedKeyword) ? (int) ($defaultRegion['id'] ?? 0) : 0);
+        $selectedRegion = $regionParam ?? (int) ($defaultRegion['id'] ?? 0);
         $defaults = [
             'task_name' => 'B2B 采购商 — ' . gmdate('m月d日'),
             'keyword_text' => '',
@@ -270,33 +281,9 @@ final class JobController extends Controller
                 $defaults['keyword_text'] = $k['keyword'];
                 $defaults['language_code'] = $k['language_code'];
                 $defaults['industry_id'] = (int) $k['industry_id'];
-                $defaults['country_id'] = (int) $k['country_id'];
                 $defaults['task_name'] = mb_substr((string) $k['keyword'], 0, 60) . ' — ' . gmdate('m月d日');
-                $selectedCountry = (int) $k['country_id'];
-            }
-        }
-        // If a keyword was selected, infer the matching city node from the keyword
-        // text instead of leaving the task at an arbitrary country/world center.
-        if ($selectedKeyword && !$selectedRegion) {
-            $keywordSnapshot = (string) ($defaults['keyword_text'] ?? '');
-            $bestRegion = null;
-            $bestLength = 0;
-            foreach ($regions as $candidate) {
-                if ((int) $candidate['country_id'] !== $selectedCountry) continue;
-                foreach ([$candidate['name'], $candidate['name_local']] as $regionLabel) {
-                    $regionLabel = trim((string) $regionLabel);
-                    if ($regionLabel === '') continue;
-                    if (mb_stripos($keywordSnapshot, $regionLabel) !== false && mb_strlen($regionLabel) > $bestLength) {
-                        $bestRegion = $candidate;
-                        $bestLength = mb_strlen($regionLabel);
-                    }
-                }
-            }
-            if ($bestRegion) {
-                $selectedRegion = (int) $bestRegion['id'];
-                $defaults['latitude'] = (float) $bestRegion['latitude'];
-                $defaults['longitude'] = (float) $bestRegion['longitude'];
-                $defaults['zoom'] = (int) ($bestRegion['default_zoom'] ?: 12);
+                // Preset keywords are universal: a keyword never moves the
+                // target country, city or map position.
             }
         }
         foreach ($regions as $r) {
@@ -909,7 +896,7 @@ final class JobController extends Controller
         $countries = db()->query('SELECT * FROM countries WHERE is_active = 1 ORDER BY name_en')->fetchAll();
         $regions = db()->query('SELECT r.* FROM regions r WHERE r.is_active = 1 ORDER BY r.name')->fetchAll();
         $industries = db()->query('SELECT * FROM industries WHERE is_active = 1 ORDER BY name')->fetchAll();
-        $keywordsStmt = db()->prepare('SELECT k.*, c.iso2, c.name_en AS country_name, i.name AS industry_name FROM keywords k LEFT JOIN countries c ON c.id = k.country_id LEFT JOIN industries i ON i.id = k.industry_id WHERE k.user_id = ? AND k.is_active = 1 ORDER BY c.name_en, k.keyword');
+        $keywordsStmt = db()->prepare('SELECT k.*, i.name AS industry_name FROM keywords k LEFT JOIN industries i ON i.id = k.industry_id WHERE k.user_id = ? AND k.is_active = 1 ORDER BY k.language_code, k.keyword');
         $keywordsStmt->execute([$this->userId()]);
         $keywords = $keywordsStmt->fetchAll();
         return $this->view('Admin/Jobs/View/batch', [
@@ -935,7 +922,7 @@ final class JobController extends Controller
         $countries = db()->query('SELECT * FROM countries WHERE is_active = 1 ORDER BY name_en')->fetchAll();
         $regions = db()->query('SELECT r.* FROM regions r WHERE r.is_active = 1 ORDER BY r.name')->fetchAll();
         $industries = db()->query('SELECT * FROM industries WHERE is_active = 1 ORDER BY name')->fetchAll();
-        $keywordsStmt = db()->prepare('SELECT k.*, c.iso2, c.name_en AS country_name, i.name AS industry_name FROM keywords k LEFT JOIN countries c ON c.id = k.country_id LEFT JOIN industries i ON i.id = k.industry_id WHERE k.user_id = ? AND k.is_active = 1 ORDER BY c.name_en, k.keyword');
+        $keywordsStmt = db()->prepare('SELECT k.*, i.name AS industry_name FROM keywords k LEFT JOIN industries i ON i.id = k.industry_id WHERE k.user_id = ? AND k.is_active = 1 ORDER BY k.language_code, k.keyword');
         $keywordsStmt->execute([$this->userId()]);
         $keywords = $keywordsStmt->fetchAll();
         return $this->view('Admin/Jobs/View/batch', [
@@ -1006,24 +993,28 @@ final class JobController extends Controller
             return null;
         }
         $placeholders = implode(',', array_fill(0, count($keywordIds), '?'));
-        $stmt = db()->prepare("SELECT k.*, c.name_en AS country_name, c.iso2 AS country_iso2, c.center_lat, c.center_lng, c.default_zoom AS country_zoom, i.name AS industry_name
+        $stmt = db()->prepare("SELECT k.*, i.name AS industry_name
             FROM keywords k
-            LEFT JOIN countries c ON c.id = k.country_id
             LEFT JOIN industries i ON i.id = k.industry_id
             WHERE k.id IN ({$placeholders}) AND k.user_id = ? AND k.is_active = 1
-            ORDER BY c.name_en, k.keyword");
+            ORDER BY k.language_code, k.keyword");
         $params = $keywordIds;
         $params[] = $this->userId();
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
 
-        $countryId = $this->integer('country_id');
-        $regionId = $this->integer('region_id');
+        // Keywords no longer carry a country, so a batch must say where to
+        // scan explicitly: a country, a city node, or both.
+        $countryId = $this->integer('country_id') ?: null;
+        $regionId = $this->integer('region_id') ?: null;
         $region = null;
         if ($regionId) {
             $s = db()->prepare('SELECT * FROM regions WHERE id = ?');
             $s->execute([$regionId]);
             $region = $s->fetch() ?: null;
+            if ($region && !$countryId) {
+                $countryId = (int) $region['country_id'];
+            }
         }
         $country = null;
         if ($countryId) {
@@ -1031,14 +1022,15 @@ final class JobController extends Controller
             $s->execute([$countryId]);
             $country = $s->fetch() ?: null;
         }
-
-        $regionStmt = db()->prepare('SELECT * FROM regions WHERE country_id = ? AND is_active = 1 ORDER BY length(name) DESC');
-        $countryStmt = db()->prepare('SELECT * FROM countries WHERE id = ?');
+        if (!$country) {
+            $this->flashError('请选择覆盖国家或城市节点；关键词不再自带国家。');
+            return null;
+        }
 
         $config = [
             'batch_name' => trim((string) $this->input('batch_name')) ?: ('Batch ' . gmdate('Y-m-d H:i')),
             'notes' => $this->input('notes') ?: null,
-            'country_id' => $countryId ?: null,
+            'country_id' => $countryId,
             'region_id' => $regionId ?: null,
             'zoom' => max(1, min(20, $this->integer('zoom', 13))),
             'radius' => max(500, min(50000, $this->integer('radius', 10000))),
@@ -1051,55 +1043,26 @@ final class JobController extends Controller
 
         $preview = [];
         foreach ($rows as $row) {
-            $ctryId = $countryId ?: ((int) ($row['country_id'] ?: 0) ?: null);
-            $ctry = $country;
-            if (!$ctry && $ctryId) {
-                $countryStmt->execute([$ctryId]);
-                $ctry = $countryStmt->fetch() ?: null;
-            }
-            if (!$ctry && $row['country_iso2']) {
-                $ctry = [
-                    'id' => $ctryId,
-                    'name_en' => $row['country_name'],
-                    'iso2' => $row['country_iso2'],
-                    'center_lat' => $row['center_lat'],
-                    'center_lng' => $row['center_lng'],
-                    'default_zoom' => $row['country_zoom'],
-                ];
-            }
-
-            // A specific city node is used when the user locks one, otherwise
-            // match a seeded city name inside the keyword; no arbitrary region.
             $activeRegion = $region;
-            if (!$activeRegion && $ctryId) {
-                $regionStmt->execute([$ctryId]);
-                foreach ($regionStmt->fetchAll() as $candidate) {
-                    if (mb_stripos((string) $row['keyword'], (string) $candidate['name']) !== false) {
-                        $activeRegion = $candidate;
-                        break;
-                    }
-                }
-            }
-
-            $lat = $activeRegion['latitude'] ?? $ctry['center_lat'] ?? $row['center_lat'] ?? null;
-            $lng = $activeRegion['longitude'] ?? $ctry['center_lng'] ?? $row['center_lng'] ?? null;
+            $lat = $activeRegion['latitude'] ?? $country['center_lat'] ?? null;
+            $lng = $activeRegion['longitude'] ?? $country['center_lng'] ?? null;
             if ($lat === null || $lng === null) continue;
-            $countryName = $ctry['name_en'] ?? $row['country_name'] ?? '—';
+            $countryName = $country['name_en'] ?? '—';
             $regionName = $activeRegion['name'] ?? '国家中心点';
             $preview[] = [
                 'keyword_id' => (int) $row['id'],
                 'keyword' => $row['keyword'],
                 'language_code' => $row['language_code'],
-                'country_id' => $ctryId,
+                'country_id' => $countryId,
                 'country_name' => $countryName,
-                'country_iso2' => $ctry['iso2'] ?? $row['country_iso2'] ?? '',
+                'country_iso2' => $country['iso2'] ?? '',
                 'region_id' => $activeRegion ? (int) $activeRegion['id'] : null,
                 'region_name' => $regionName,
                 'industry_id' => $row['industry_id'] ? (int) $row['industry_id'] : null,
                 'industry_name' => $row['industry_name'] ?? '未分类',
                 'latitude' => (float) $lat,
                 'longitude' => (float) $lng,
-                'zoom' => (int) ($activeRegion['default_zoom'] ?? $ctry['default_zoom'] ?? $config['zoom']),
+                'zoom' => (int) ($activeRegion['default_zoom'] ?? $country['default_zoom'] ?? $config['zoom']),
                 'task_name' => mb_substr($config['batch_name'] . ' · ' . $row['keyword'], 0, 180),
                 'target_address' => trim($regionName . ', ' . $countryName, ', '),
             ];

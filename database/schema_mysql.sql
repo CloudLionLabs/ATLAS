@@ -89,19 +89,17 @@ CREATE TABLE IF NOT EXISTS keywords (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id BIGINT UNSIGNED NOT NULL,
     industry_id BIGINT UNSIGNED NULL,
-    country_id BIGINT UNSIGNED NULL,
     language_code VARCHAR(12) NOT NULL DEFAULT 'en',
     keyword VARCHAR(300) NOT NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     notes VARCHAR(500) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    KEY idx_keywords_filters (country_id, industry_id, language_code, is_active),
+    KEY idx_keywords_filters (industry_id, language_code, is_active),
     KEY idx_keywords_user (user_id, is_active, created_at),
-    KEY idx_keywords_picker (user_id, is_active, country_id, industry_id, language_code),
+    KEY idx_keywords_picker (user_id, is_active, industry_id, language_code),
     CONSTRAINT fk_keywords_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    CONSTRAINT fk_keywords_industry FOREIGN KEY (industry_id) REFERENCES industries(id) ON DELETE SET NULL,
-    CONSTRAINT fk_keywords_country FOREIGN KEY (country_id) REFERENCES countries(id) ON DELETE SET NULL
+    CONSTRAINT fk_keywords_industry FOREIGN KEY (industry_id) REFERENCES industries(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS scrape_batches (

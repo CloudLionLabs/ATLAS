@@ -57,7 +57,7 @@ final class GeoCities
         }
         $query = trim($query);
         $countryCode = strtoupper(trim($countryCode));
-        $limit = max(1, min(5000, $limit));
+        $limit = max(1, min(10000, $limit));
         $where = [];
         $params = [];
         if ($countryCode !== '') {

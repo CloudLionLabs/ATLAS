@@ -82,10 +82,11 @@ try {
     foreach ($translations as [$code, $lang, $name]) {
         if (isset($industryIds[$code])) $tr->execute([$industryIds[$code], $lang, $name]);
     }
-    $kw = $pdo->prepare('INSERT INTO keywords (user_id, industry_id, country_id, language_code, keyword, notes, is_active) VALUES (?,?,?,?,?,?,1)');
+    $kw = $pdo->prepare('INSERT INTO keywords (user_id, industry_id, language_code, keyword, notes, is_active) VALUES (?,?,?,?,?,1)');
     foreach ($keywords as [$industry, $iso2, $lang, $keyword, $notes]) {
-        if (!isset($industryIds[$industry], $countryIds[$iso2])) continue;
-        $kw->execute([$adminId, $industryIds[$industry], $countryIds[$iso2], $lang, $keyword, $notes]);
+        // Keywords are country-agnostic; the taxonomy ISO2 column is ignored.
+        if (!isset($industryIds[$industry])) continue;
+        $kw->execute([$adminId, $industryIds[$industry], $lang, $keyword, $notes]);
     }
 
     $settings = $pdo->prepare('INSERT IGNORE INTO app_settings (`key`, value) VALUES (?,?)');

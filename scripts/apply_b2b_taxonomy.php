@@ -51,20 +51,16 @@ try {
     foreach ($pdo->query('SELECT id, code FROM industries') as $row) {
         $industryMap[$row['code']] = (int) $row['id'];
     }
-    $countryMap = [];
-    foreach ($pdo->query('SELECT id, iso2 FROM countries') as $row) {
-        $countryMap[$row['iso2']] = (int) $row['id'];
-    }
-
     $keywordCount = 0;
-    $exists = $pdo->prepare('SELECT COUNT(*) FROM keywords WHERE user_id = ? AND lower(keyword) = lower(?) AND COALESCE(industry_id,0) = ? AND COALESCE(country_id,0) = ? AND language_code = ?');
-    $keywordInsert = $pdo->prepare('INSERT INTO keywords (user_id, industry_id, country_id, language_code, keyword, notes, is_active, created_at) VALUES (?,?,?,?,?,?,1,?)');
+    // Keywords are country-agnostic now; ISO2 from the taxonomy is ignored.
+    $exists = $pdo->prepare('SELECT COUNT(*) FROM keywords WHERE user_id = ? AND lower(keyword) = lower(?) AND COALESCE(industry_id,0) = ? AND language_code = ?');
+    $keywordInsert = $pdo->prepare('INSERT INTO keywords (user_id, industry_id, language_code, keyword, notes, is_active, created_at) VALUES (?,?,?,?,?,1,?)');
     foreach ($taxonomy['keywords'] as $row) {
-        [$industryCode, $iso2, $lang, $keyword, $notes] = $row;
-        if (!isset($industryMap[$industryCode], $countryMap[$iso2])) continue;
-        $exists->execute([$adminId, $keyword, $industryMap[$industryCode], $countryMap[$iso2], $lang]);
+        [$industryCode, , $lang, $keyword, $notes] = $row;
+        if (!isset($industryMap[$industryCode])) continue;
+        $exists->execute([$adminId, $keyword, $industryMap[$industryCode], $lang]);
         if ((int) $exists->fetchColumn() > 0) continue;
-        $keywordInsert->execute([$adminId, $industryMap[$industryCode], $countryMap[$iso2], $lang, $keyword, $notes, now_utc()]);
+        $keywordInsert->execute([$adminId, $industryMap[$industryCode], $lang, $keyword, $notes, now_utc()]);
         $keywordCount++;
     }
 

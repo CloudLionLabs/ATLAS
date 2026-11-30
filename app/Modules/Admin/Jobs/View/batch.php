@@ -10,7 +10,7 @@ $industryId = (int) ($cfg['industry_id'] ?? 0);
         <div>
             <div class="eyebrow-live mb-3"><span class="terminal-dot"></span> 批量编排 / 预览确认</div>
             <h1 class="page-title">批量任务 <span class="text-signal">生成器</span></h1>
-            <p class="page-subtitle">按国家、城市与关键词组合生成任务清单。提交前必须预览，单批最多 200 个子任务；不会自动调用外部采集引擎。</p>
+            <p class="page-subtitle">按国家、城市与关键词组合生成任务清单。关键词本身不带国家，必须在这里指定覆盖国家或城市节点。提交前必须预览，单批最多 200 个子任务；不会自动调用外部采集引擎。</p>
         </div>
         <div class="flex gap-2">
             <a href="/jobs" class="btn btn-secondary"><?= icon('arrow-right', 'rotate-180') ?> 返回任务</a>
@@ -35,7 +35,7 @@ $industryId = (int) ($cfg['industry_id'] ?? 0);
                     <div>
                         <label class="label">覆盖国家</label>
                         <select name="country_id" id="batch-country" class="select">
-                            <option value="">各关键词所属国家</option>
+                            <option value="">请选择覆盖国家</option>
                             <?php foreach ($countries as $c): ?>
                                 <option value="<?= (int) $c['id'] ?>" <?= $countryId === (int) $c['id'] ? 'selected' : '' ?>><?= e(country_name_cn($c['iso2'], $c['name_en'])) ?></option>
                             <?php endforeach; ?>
@@ -95,19 +95,19 @@ $industryId = (int) ($cfg['industry_id'] ?? 0);
             <div class="border-b border-white/[0.06] p-3">
                 <div class="relative">
                     <?= icon('search', 'pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600') ?>
-                    <input type="text" id="keyword-filter" class="input !pl-9" placeholder="过滤关键词、行业或国家…">
+                    <input type="text" id="keyword-filter" class="input !pl-9" placeholder="过滤关键词、分类或语言…">
                 </div>
             </div>
             <div class="max-h-[560px] overflow-y-auto p-3">
                 <div class="grid grid-cols-1 gap-1.5" id="keyword-list">
                     <?php foreach ($keywords as $kw): ?>
                         <label class="keyword-row group flex cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 transition hover:border-white/[0.06] hover:bg-white/[0.025]"
-                               data-search="<?= e(mb_strtolower($kw['keyword'] . ' ' . $kw['country_name'] . ' ' . $kw['industry_name'] . ' ' . $kw['iso2'])) ?>"
-                               data-country="<?= (int) $kw['country_id'] ?>" data-industry="<?= (int) $kw['industry_id'] ?>">
+                               data-search="<?= e(mb_strtolower($kw['keyword'] . ' ' . ($kw['industry_name'] ?? '') . ' ' . $kw['language_code'])) ?>"
+                               data-industry="<?= (int) $kw['industry_id'] ?>">
                             <input type="checkbox" name="keyword_ids[]" value="<?= (int) $kw['id'] ?>" class="keyword-check h-4 w-4 rounded border-white/15 bg-ink-950 text-signal accent-[#20e3bd]" <?= in_array((int) $kw['id'], $selectedIds, true) ? 'checked' : '' ?>>
                             <span class="min-w-0 flex-1">
                                 <span class="block truncate text-[14px] font-medium text-slate-300"><?= e($kw['keyword']) ?></span>
-                                <span class="mt-0.5 flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-slate-600"><?= flag_emoji($kw['iso2'] ?? '') ?> <?= e($kw['iso2'] ? country_name_cn($kw['iso2'], $kw['country_name']) : '全球') ?> <span class="text-slate-700">/</span> <?= e(industry_name_display($kw['industry_id'] ? (int) $kw['industry_id'] : null, $kw['industry_name'] ?? null)) ?></span>
+                                <span class="mt-0.5 flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-slate-600"><?= e(industry_name_display($kw['industry_id'] ? (int) $kw['industry_id'] : null, $kw['industry_name'] ?? null)) ?></span>
                             </span>
                             <span class="font-mono text-[10px] uppercase text-slate-700"><?= e(language_name($kw['language_code'])) ?></span>
                         </label>
@@ -133,7 +133,7 @@ $industryId = (int) ($cfg['industry_id'] ?? 0);
         </div>
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>#</th><th>关键词</th><th>市场</th><th>行业</th><th>中心点</th><th>语言</th><th>状态</th></tr></thead>
+                <thead><tr><th>#</th><th>关键词</th><th>国家 / 城市</th><th>行业分类</th><th>中心点</th><th>语言</th><th>状态</th></tr></thead>
                 <tbody>
                 <?php foreach ($preview as $i => $p): ?>
                     <tr>
@@ -213,5 +213,16 @@ document.addEventListener('DOMContentLoaded', function () {
     if (country) country.addEventListener('change', filterRegions);
     filterRegions();
     updateCount();
+
+    // Keywords carry no country, so a batch must specify where to scan.
+    const batchForm = document.querySelector('form[action="/jobs/batch/preview"]');
+    if (batchForm) batchForm.addEventListener('submit', function (e) {
+        if (!country.value && !region.value) {
+            e.preventDefault();
+            country.setCustomValidity('请选择覆盖国家或城市节点');
+            country.reportValidity();
+            country.addEventListener('change', function () { country.setCustomValidity(''); }, { once: true });
+        }
+    });
 });
 </script>

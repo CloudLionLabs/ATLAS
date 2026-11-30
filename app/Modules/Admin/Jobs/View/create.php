@@ -269,12 +269,12 @@ $languages = [
                         <input type="text" name="keyword_text" id="keyword_text" required value="<?= e($defaults['keyword_text']) ?>" maxlength="300" class="input flex-1" placeholder="填写关键词，或从下拉选择预设">
                         <select id="keyword_picker" class="select">
                             <option value="">选择预设关键词…</option>
-                            <?php foreach ($keywords as $kw): $kwCountryId = (int) $kw['country_id']; ?>
-                                <option value="<?= (int) $kw['id'] ?>" data-keyword="<?= e($kw['keyword']) ?>" data-industry="<?= (int) $kw['industry_id'] ?>" <?= $kwCountryId > 0 ? 'data-country="' . $kwCountryId . '"' : '' ?> data-lang="<?= e($kw['language_code']) ?>"><?= e(($kw['iso2'] ? country_name_cn($kw['iso2'], '') : '全局') . ' · ' . $kw['keyword']) ?></option>
+                            <?php foreach ($keywords as $kw): ?>
+                                <option value="<?= (int) $kw['id'] ?>" data-keyword="<?= e($kw['keyword']) ?>" data-industry="<?= (int) $kw['industry_id'] ?>" data-lang="<?= e($kw['language_code']) ?>"><?= e($kw['keyword']) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <p class="field-hint">位置由上方国家、城市和地图坐标决定；这里只填写采购关键词，不要写“in Berlin”等位置后缀。带国家的词会同步切换国家，全局词保留你当前选择的国家。</p>
+                    <p class="field-hint">关键词与国家无关，所有国家通用；位置只由上方国家、城市和地图坐标决定，这里不要写“in Berlin”等位置后缀。</p>
                     <input type="hidden" name="keyword_id" id="keyword_id" value="<?= (int) ($defaults['keyword_id'] ?? 0) ?>">
                 </div>
                 <div>
@@ -392,6 +392,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Leaflet may temporarily zoom out to z3 during a long flight.
     let desiredZoom = initial.zoom;
     let regionCountryLoaded = String(initial.countryId || '');
+    let geoCitiesCountry = '';
     let cityOptionsToken = 0;
 
     const fields = {
@@ -560,32 +561,44 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    function syncCountrySelectFromCode(code) {
-        if (!code) return;
-        const country = countries.find(function (c) { return String(c.iso2).toUpperCase() === String(code).toUpperCase(); });
-        if (country) fields.country.value = country.id;
+    function syncLocationFromReverse(data) {
+        if (!data || !data.country_code) return;
+        const country = countries.find(function (c) { return String(c.iso2).toUpperCase() === String(data.country_code).toUpperCase(); });
+        if (!country) return;
+        const countryChanged = String(regionCountryLoaded) !== String(country.id) || String(fields.country.value) !== String(country.id);
+        if (countryChanged) fillCountry(country.id);
+        const applyCity = function () { selectCityFromReverse(data.city, country.id); };
+        if (String(geoCitiesCountry) !== String(country.id)) {
+            loadCountryCities(country.id, country.iso2).then(applyCity);
+        } else {
+            applyCity();
+        }
     }
 
-    function selectRegionByCity(city, countryIso) {
+    // Match the reverse-geocoded city against the curated city nodes first,
+    // then against the globally loaded city dictionary, so a map click also
+    // updates the "城市节点" field in the form.
+    function selectCityFromReverse(city, countryId) {
         if (!city) return;
-        const country = countries.find(function (c) { return String(c.iso2).toUpperCase() === String(countryIso || '').toUpperCase(); });
-        if (country) {
-            const countryChanged = String(regionCountryLoaded) !== String(country.id);
-            fields.country.value = country.id;
-            if (countryChanged) fillCountry(country.id);
-            const cityKey = String(city).toLowerCase();
-            const match = regions.find(function (r) {
-                return String(r.country_id) === String(country.id) && (
-                    String(r.name).toLowerCase() === cityKey ||
-                    String(r.name_local || '').toLowerCase() === cityKey ||
-                    String(r.name_cn || '').toLowerCase() === cityKey
-                );
+        const key = String(city).trim().toLowerCase();
+        if (!key) return;
+        const region = regions.find(function (r) {
+            if (String(r.country_id) !== String(countryId)) return false;
+            return [r.name, r.name_local, r.name_cn].some(function (label) {
+                return label && String(label).trim().toLowerCase() === key;
             });
-            if (match) {
-                fields.region.value = match.id;
-            }
-            if (countryChanged) loadCountryCities(country.id, country.iso2);
+        });
+        if (region) {
+            fields.region.value = region.id;
+            return;
         }
+        const option = Array.prototype.slice.call(fields.region.options).find(function (o) {
+            return o.dataset && o.dataset.geoCity && (
+                String(o.dataset.cityName || '').trim().toLowerCase() === key ||
+                String(o.dataset.cityNameEn || '').trim().toLowerCase() === key
+            );
+        });
+        if (option) fields.region.value = option.value;
     }
 
     function renderAddress(data) {
@@ -600,8 +613,7 @@ document.addEventListener('DOMContentLoaded', function () {
         fields.chipCountry.textContent = (data.country || '').split(';')[0] || data.country_code || '全球';
         fields.chipCity.textContent = data.city || data.state || '—';
         fields.chipPostcode.textContent = data.postcode || '—';
-        if (data.country_code) syncCountrySelectFromCode(data.country_code);
-        selectRegionByCity(data.city, data.country_code);
+        if (data.country_code) syncLocationFromReverse(data);
     }
 
     function reverseGeocode(lat, lng) {
@@ -727,20 +739,21 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function loadCountryCities(countryId, countryIso) {
-        if (!fields.region) return;
+        if (!fields.region) return Promise.resolve();
         const token = ++cityOptionsToken;
+        geoCitiesCountry = '';
         document.querySelectorAll('#region_id optgroup[data-geo-cities], #region_id option[data-geo-city]').forEach(function (el) { el.remove(); });
         if (!countryId) {
             setRegionHint('选择国家后自动加载该国城市。');
-            return;
+            return Promise.resolve();
         }
         if (!countryIso) {
             const opt = fields.country.options[fields.country.selectedIndex];
             countryIso = opt && opt.dataset ? (opt.dataset.iso || '') : '';
         }
-        if (!countryIso) return;
+        if (!countryIso) return Promise.resolve();
         setRegionHint('正在加载该国城市…');
-        fetch('/api/cities?country=' + encodeURIComponent(countryIso) + '&limit=5000', { headers: { Accept: 'application/json' } })
+        return fetch('/api/cities?country=' + encodeURIComponent(countryIso) + '&limit=10000', { headers: { Accept: 'application/json' } })
             .then(function (r) { return r.json(); })
             .then(function (json) {
                 if (token !== cityOptionsToken) return;
@@ -767,6 +780,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     option.dataset.lat = city.latitude;
                     option.dataset.lng = city.longitude;
                     option.dataset.cityName = nameZh || city.name;
+                    option.dataset.cityNameEn = city.name;
                     option.dataset.cityAdmin = city.admin1_name || city.admin1 || '';
                     option.dataset.cityPopulation = city.population || 0;
                     option.textContent = (nameZh || city.name) + (city.admin1_name ? ' · ' + city.admin1_name : '');
@@ -776,6 +790,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
                 group.appendChild(fragment);
                 fields.region.appendChild(group);
+                geoCitiesCountry = String(countryId);
                 setRegionHint('已加载 ' + added + ' 个城市，按人口排序；选择后自动定位。');
             })
             .catch(function () {
@@ -922,60 +937,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             if (opt.dataset.industry) fields.industry.value = opt.dataset.industry;
             if (opt.dataset.lang) { fields.language.value = opt.dataset.lang; updatePreview(); }
-
-            const pickedCountryId = opt.dataset.country || '';
-            let countryId = pickedCountryId;
-            if (!countryId) {
-                // Global keyword: keep the country the operator already chose.
-                countryId = fields.country.value;
-            } else {
-                fields.country.value = countryId;
-                fillCountry(countryId);
-            }
-            const country = countries.find(function (c) { return String(c.id) === String(countryId); });
-            if (!pickedCountryId) {
-                // Do not reset the selected city or map target for a global keyword.
-                return;
-            }
-
-            // Pick the most specific city node mentioned in the keyword.
-            const text = (fields.keywordText.value || '').toLowerCase();
-            let region = null;
-            let best = 0;
-            regions.filter(function (r) { return String(r.country_id) === String(countryId); }).forEach(function (r) {
-                [r.name, r.name_local, r.name_cn].forEach(function (label) {
-                    if (!label) return;
-                    const lower = String(label).toLowerCase();
-                    if (text.includes(lower) && lower.length > best) {
-                        region = r;
-                        best = lower.length;
-                    }
-                });
-            });
-
-            let lat;
-            let lng;
-            let zoom;
-            if (region) {
-                fields.region.value = region.id;
-                lat = Number(region.latitude);
-                lng = Number(region.longitude);
-                zoom = Number(region.default_zoom || 12);
-            } else {
-                fields.region.value = '';
-                if (!country || country.center_lat == null) return;
-                lat = Number(country.center_lat);
-                lng = Number(country.center_lng);
-                zoom = Number(country.default_zoom || 5);
-            }
-            setZoomLabel(zoom);
-            map.flyTo([lat, lng], zoom, { duration: 0.9 });
-            setTarget(lat, lng, { radius: Number(fields.radiusRange.value), skipReverse: true });
-            if (region) {
-                fields.addressStatus.textContent = '按关键词匹配城市节点';
-                fields.detectedAddress.textContent = (region.name_cn || region.name) + ' · ' + (country ? country_name_for_js(country) : '');
-            }
-            loadCountryCities(countryId, country ? country.iso2 : '');
+            // Preset keywords are universal across countries: picking one must
+            // not change the selected country, city node or map target.
         });
     }
     if (fields.keywordText) fields.keywordText.addEventListener('input', function () { if (fields.keywordId) fields.keywordId.value = ''; });
@@ -1074,8 +1037,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!fields.coverageGrid || !fields.coverageGrid.checked) return;
         const token = ++boundaryRequest;
         const regionId = fields.region.value;
-        if (!regionId) {
-            if (fields.gridBoundaryInfo) fields.gridBoundaryInfo.textContent = '未选择城市节点，当前使用手动扫描半径；选择城市后可读取行政区面积。';
+        if (!regionId || String(regionId).indexOf('geo:') === 0) {
+            if (fields.gridBoundaryInfo) fields.gridBoundaryInfo.textContent = regionId
+                ? '城市库节点没有行政区边界数据，当前使用手动扫描半径。'
+                : '未选择城市节点，当前使用手动扫描半径；选择城市后可读取行政区面积。';
             updateCoverageUI();
             return;
         }
@@ -1154,11 +1119,6 @@ document.addEventListener('DOMContentLoaded', function () {
         fields.zoom.value = desiredZoom;
         fields.radius.value = Number(fields.radiusRange.value);
     });
-
-    function country_name_for_js(country) {
-        const option = Array.from(fields.country.options).find(function (o) { return String(o.value) === String(country.id); });
-        return option ? option.textContent : (country.name_en || '');
-    }
 
     // Initial visual pass (without reverse lookup on first render).
     paintGeometry(initial.lat, initial.lng, initial.radius);
