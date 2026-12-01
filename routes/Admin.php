@@ -66,6 +66,7 @@ $router->get('/keywords', [KeywordController::class, 'index']);
 $router->post('/keywords', [KeywordController::class, 'store']);
 $router->post('/keywords/bulk', [KeywordController::class, 'bulk']);
 $router->post('/keywords/{id}', [KeywordController::class, 'update']);
+$router->post('/keywords/{id}/delete', [KeywordController::class, 'delete']);
 $router->post('/keywords/{id}/toggle', [KeywordController::class, 'toggle']);
 
 $router->get('/data-quality', [DataQualityController::class, 'index']);

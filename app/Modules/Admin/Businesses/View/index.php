@@ -55,7 +55,7 @@ $activeFilters = count($queryBase);
                     <?= icon('search', 'pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600') ?>
                     <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="搜索商家名称、地址、官网或电话…" class="input !pl-9">
                 </div>
-                <select name="country" class="select !w-auto min-w-[150px]" data-filter-auto onchange="if (this.form.keyword) this.form.keyword.value=''">
+                <select name="country" class="select !w-auto min-w-[150px]" data-filter-auto>
                     <option value="">全部国家</option>
                     <?php foreach ($countries as $c): ?>
                         <option value="<?= (int) $c['id'] ?>" <?= (int) $filters['countryId'] === (int) $c['id'] ? 'selected' : '' ?>><?= e(country_name_cn($c['iso2'], $c['name_en'])) ?></option>

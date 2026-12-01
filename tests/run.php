@@ -168,7 +168,7 @@ check('second user has no jobs', ($secondStats['jobs'] ?? -1) === 0, $secondStat
 check('second user has no keywords', (int) db()->query('SELECT COUNT(*) FROM keywords WHERE user_id = ' . $secondId)->fetchColumn() === 0);
 $adminKeywordsBefore = (int) db()->query('SELECT COUNT(*) FROM keywords WHERE user_id = ' . $adminId)->fetchColumn();
 $seeded = (new KeywordSeeder())->seedForUser($secondId);
-check('new user receives its own B2B keyword library', $seeded === 25 && (int) db()->query('SELECT COUNT(*) FROM keywords WHERE user_id = ' . $secondId)->fetchColumn() === 25, $seeded);
+check('new user receives two starter keywords', $seeded === 2 && (int) db()->query('SELECT COUNT(*) FROM keywords WHERE user_id = ' . $secondId)->fetchColumn() === 2, $seeded);
 check('seeding one tenant does not change another tenant', (int) db()->query('SELECT COUNT(*) FROM keywords WHERE user_id = ' . $adminId)->fetchColumn() === $adminKeywordsBefore);
 $blockedImport = $importer->importPath($job1, $root . '/tests/fixtures/london-plumbers-test.csv', 'cross-user.csv');
 check('cannot import another user\'s job', $blockedImport['ok'] === false, $blockedImport);

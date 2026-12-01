@@ -25,7 +25,7 @@
 - `KeywordController`：列表、筛选、新增、批量导入、更新、去重全部去掉分类；
 - `/keywords` 页面：筛选只剩关键词、语言、状态；表格列为「关键词 / 语言 / 状态 / 操作」；新增与批量导入只选语言；统计卡改为「当前结果 / 启用总数 / 语言数 / 关键词总数」；
 - `KeywordSeeder`、`database/seed.php`、`scripts/apply_b2b_taxonomy.php`、`scripts/optimize_b2b_keywords.php` 不再写分类；
-- 新租户仍获得 25 条启用关键词。
+- 新租户改为默认获得 2 条启用示例关键词（food distributors / freight forwarders），可修改或删除。
 
 迁移脚本：`scripts/remove_keyword_category.php`（幂等）
 
@@ -156,12 +156,23 @@ php scripts/check_deployment.php
 - 城市行可直接带坐标进入采集页：`/jobs/create?country=<id>&city=<geo_city_id>`；采集页支持 `city` 参数，选中值写成 `region_id=geo:<id>`，并跳过首次逆地理，避免伦敦被改写成相邻行政区；
 - 商家资料库的国家筛选改为只列当前账号实际有商家的国家（`businesses.country_id` 去重），不再列全部国家；
 - 电话、官网、邮箱三组筛选由分段按钮改为下拉（全部 / 有 / 无），选中即自动提交，和评分、完整度筛选保持一致；
-- 国家、关键词、采集任务下拉改为选中即提交；国家变化时先清空已选关键词，再按新国家重新计算关键词下拉；先选关键词时国家仍保持全部国家，不反过来收窄国家列表；
+- 国家、关键词、采集任务三个下拉改为完整互相关联：每个下拉都排除自身条件、套用另外两个下拉和联系方式/评分/完整度等筛选，只保留当前结果里真实存在的选项；选中后即提交并局部刷新，不再清空已选值；
+- 例如选关键词后，国家下拉只留该关键词出现过的国家，任务下拉只留产出过该关键词的任务；选任务后，关键词下拉只留该任务用过的关键词；
 - 商家资料库筛选改为 AJAX 局部刷新：只替换筛选面板和结果表，不再整页 reload，选择下拉、点“应用”、清除筛选和分页都不会闪白；地址栏与浏览器前进/后退同步。
 
 涉及文件：`app/Services/GeoCities.php`、`app/Modules/Admin/Countries/Controller/CountryController.php`、`app/Modules/Admin/Countries/View/index.php`、`app/Modules/Admin/Jobs/Controller/JobController.php`、`app/Modules/Admin/Jobs/View/create.php`、`app/Modules/Admin/Businesses/Controller/BusinessController.php`、`README.md`。
 
-## 十、说明
+## 十、B2B 关键词租户隔离、默认示例与编辑删除
+
+- `keywords.user_id` 原本已存在，列表、去重、任务预设、批量任务和 API 全部按当前 `user_id` 查询；本轮补强更新/删除时的 `WHERE id = ? AND user_id = ?` 校验，跨租户猜 ID 无法修改或删除；
+- `KeywordSeeder::seedForUser()` 改为只在租户词库完全为空时写入 2 条示例（`food distributors`、`freight forwarders`），重复执行不会给已有租户追加示例；
+- 词库页新增编辑入口：`/keywords?edit=<id>` 在右侧表单预填关键词、语言、状态、备注，提交到 `POST /keywords/{id}`；更新时校验长度和「用户 + 语言 + 关键词」去重，并排除自身；
+- 每行新增删除按钮，提交到 `POST /keywords/{id}/delete`，带确认提示；删除只影响当前租户，任务上的 `keyword_id` 依赖外键 `ON DELETE SET NULL` 自动解除，历史商家和 `search_keyword` 不受影响；
+- 已有租户词库保持不变，不做裁剪；只有新建租户或空词库租户会得到 2 条示例。
+
+涉及文件：`app/Services/KeywordSeeder.php`、`app/Modules/Admin/Keywords/Controller/KeywordController.php`、`app/Modules/Admin/Keywords/View/index.php`、`app/Support/icons.php`、`routes/Admin.php`、`tests/run.php`、`README.md`。
+
+## 十一、说明
 
 - `industries`、`industry_translations` 表与 `scrape_jobs.industry_id`、`businesses.industry_id` 列未删除，只停止使用，避免破坏历史数据；
 - 本次未提交 git，改动保留在工作区。

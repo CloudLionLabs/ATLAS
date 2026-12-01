@@ -24,33 +24,60 @@ final class BusinessController extends Controller
         $perPage = 15;
 
         $uid = $this->userId();
-        $where = ['b.user_id = ?'];
-        $params = [$uid];
+
+        // 基础条件：搜索词、联系方式、评分、完整度。三个实体下拉都共享这些条件。
+        $baseWhere = ['b.user_id = ?'];
+        $baseParams = [$uid];
         if ($q !== '') {
             $hasCjk = preg_match('/[\x{4e00}-\x{9fff}]/u', $q) === 1;
             $ftQuery = trim((string) preg_replace('/[+\-<>()~*\"@]+/u', ' ', $q));
             if (!$hasCjk && mb_strlen($ftQuery) >= 3) {
-                $where[] = 'MATCH(b.business_name, b.address, b.website, b.phone) AGAINST (? IN BOOLEAN MODE)';
-                $params[] = $ftQuery;
+                $baseWhere[] = 'MATCH(b.business_name, b.address, b.website, b.phone) AGAINST (? IN BOOLEAN MODE)';
+                $baseParams[] = $ftQuery;
             } else {
-                $where[] = '(b.business_name LIKE ? OR b.address LIKE ? OR b.website LIKE ? OR b.phone LIKE ?)';
-                array_push($params, "%{$q}%", "%{$q}%", "%{$q}%", "%{$q}%");
+                $baseWhere[] = '(b.business_name LIKE ? OR b.address LIKE ? OR b.website LIKE ? OR b.phone LIKE ?)';
+                array_push($baseParams, "%{$q}%", "%{$q}%", "%{$q}%", "%{$q}%");
             }
         }
-        if ($countryId) { $where[] = 'b.country_id = ?'; $params[] = $countryId; }
-        if ($jobId !== '') { $where[] = 'EXISTS (SELECT 1 FROM business_sources bs_filter WHERE bs_filter.business_id = b.id AND bs_filter.job_id = ?)'; $params[] = $jobId; }
-        if ($hasPhone === '1') $where[] = "b.phone IS NOT NULL AND b.phone <> ''";
-        if ($hasPhone === '0') $where[] = "(b.phone IS NULL OR b.phone = '')";
-        if ($hasWebsite === '1') $where[] = "b.website IS NOT NULL AND b.website <> ''";
-        if ($hasWebsite === '0') $where[] = "(b.website IS NULL OR b.website = '')";
-        if ($hasEmail === '1') $where[] = "(b.email_status = 'found' OR EXISTS (SELECT 1 FROM business_contacts bc WHERE bc.business_id = b.id AND bc.contact_type = 'email'))";
-        if ($hasEmail === '0') $where[] = "b.email_status <> 'found' AND NOT EXISTS (SELECT 1 FROM business_contacts bc WHERE bc.business_id = b.id AND bc.contact_type = 'email')";
-        if ($ratingMin !== '' && is_numeric($ratingMin)) { $where[] = 'b.rating >= ?'; $params[] = (float) $ratingMin; }
-        if ($completenessMin > 0) { $where[] = 'b.completeness_score >= ?'; $params[] = $completenessMin; }
-        // 关键词下拉只展示当前结果实际用到的搜索词：统计时排除关键词条件本身，其余筛选全部生效。
-        $facetWhere = $where;
-        $facetParams = $params;
-        if ($keywordFilter !== '') { $where[] = 'b.search_keyword = ?'; $params[] = $keywordFilter; }
+        if ($hasPhone === '1') $baseWhere[] = "b.phone IS NOT NULL AND b.phone <> ''";
+        if ($hasPhone === '0') $baseWhere[] = "(b.phone IS NULL OR b.phone = '')";
+        if ($hasWebsite === '1') $baseWhere[] = "b.website IS NOT NULL AND b.website <> ''";
+        if ($hasWebsite === '0') $baseWhere[] = "(b.website IS NULL OR b.website = '')";
+        if ($hasEmail === '1') $baseWhere[] = "(b.email_status = 'found' OR EXISTS (SELECT 1 FROM business_contacts bc WHERE bc.business_id = b.id AND bc.contact_type = 'email'))";
+        if ($hasEmail === '0') $baseWhere[] = "b.email_status <> 'found' AND NOT EXISTS (SELECT 1 FROM business_contacts bc WHERE bc.business_id = b.id AND bc.contact_type = 'email')";
+        if ($ratingMin !== '' && is_numeric($ratingMin)) { $baseWhere[] = 'b.rating >= ?'; $baseParams[] = (float) $ratingMin; }
+        if ($completenessMin > 0) { $baseWhere[] = 'b.completeness_score >= ?'; $baseParams[] = $completenessMin; }
+
+        // 三个实体条件独立保存，做 facet 时各自排除自己，实现互相关联。
+        $entityConditions = [];
+        if ($countryId) {
+            $entityConditions['country'] = ['b.country_id = ?', [$countryId]];
+        }
+        if ($jobId !== '') {
+            $entityConditions['job'] = ['EXISTS (SELECT 1 FROM business_sources bs_filter WHERE bs_filter.business_id = b.id AND bs_filter.job_id = ?)', [$jobId]];
+        }
+        if ($keywordFilter !== '') {
+            $entityConditions['keyword'] = ['b.search_keyword = ?', [$keywordFilter]];
+        }
+
+        $buildFacet = static function (array $exclude) use ($baseWhere, $baseParams, $entityConditions): array {
+            $where = $baseWhere;
+            $params = $baseParams;
+            foreach ($entityConditions as $name => $condition) {
+                if (in_array($name, $exclude, true)) continue;
+                $where[] = $condition[0];
+                array_push($params, ...$condition[1]);
+            }
+            return [$where, $params];
+        };
+
+        // 结果集使用全部条件。
+        $where = $baseWhere;
+        $params = $baseParams;
+        foreach ($entityConditions as $condition) {
+            $where[] = $condition[0];
+            array_push($params, ...$condition[1]);
+        }
 
         $orderMap = [
             'newest' => 'b.created_at DESC',
@@ -86,29 +113,53 @@ final class BusinessController extends Controller
         $stmt->execute();
         $businesses = $stmt->fetchAll();
 
-        // 国家筛选只列当前账号已有关联商家的国家，避免出现空结果的全球国家全集。
-        $countriesStmt = db()->prepare('SELECT DISTINCT c.id, c.iso2, c.name_en
-            FROM countries c
-            JOIN businesses b ON b.country_id = c.id
-            WHERE b.user_id = ?
-            ORDER BY c.name_en');
-        $countriesStmt->execute([$uid]);
+        // 国家下拉：排除国家自身，只列当前关键词、任务、联系方式等条件下还有商家的国家。
+        [$countryFacetWhere, $countryFacetParams] = $buildFacet(['country']);
+        $countryFacetSql = 'WHERE ' . implode(' AND ', $countryFacetWhere);
+        $countriesStmt = db()->prepare("SELECT DISTINCT c.id, c.iso2, c.name_en
+                FROM businesses b
+                JOIN countries c ON c.id = b.country_id
+                {$countryFacetSql}
+                ORDER BY c.name_en");
+        $countriesStmt->execute($countryFacetParams);
         $countries = $countriesStmt->fetchAll();
-        // 关键词筛选项：只统计当前筛选结果里商家实际带出的 search_keyword，不列关键词库全集。
-        $facetSql = 'WHERE ' . implode(' AND ', $facetWhere) . " AND b.search_keyword IS NOT NULL AND b.search_keyword <> ''";
+        if ($countryId && !array_filter($countries, static fn(array $row): bool => (int) $row['id'] === $countryId)) {
+            $countryStmt = db()->prepare('SELECT id, iso2, name_en FROM countries WHERE id = ?');
+            $countryStmt->execute([$countryId]);
+            if ($selectedCountry = $countryStmt->fetch()) array_unshift($countries, $selectedCountry);
+        }
+
+        // 关键词下拉：排除关键词自身，只列当前国家、任务等条件下商家实际用过的搜索词。
+        [$keywordFacetWhere, $keywordFacetParams] = $buildFacet(['keyword']);
+        $keywordFacetSql = 'WHERE ' . implode(' AND ', $keywordFacetWhere) . " AND b.search_keyword IS NOT NULL AND b.search_keyword <> ''";
         $keywordOptionsStmt = db()->prepare("SELECT b.search_keyword AS keyword, COUNT(*) AS cnt
                 FROM businesses b
-                {$facetSql}
+                {$keywordFacetSql}
                 GROUP BY b.search_keyword
                 ORDER BY b.search_keyword");
-        $keywordOptionsStmt->execute($facetParams);
+        $keywordOptionsStmt->execute($keywordFacetParams);
         $keywordOptions = $keywordOptionsStmt->fetchAll();
         if ($keywordFilter !== '' && !array_filter($keywordOptions, static fn(array $row): bool => $row['keyword'] === $keywordFilter)) {
             array_unshift($keywordOptions, ['keyword' => $keywordFilter, 'cnt' => 0]);
         }
-        $jobs = db()->prepare('SELECT id, task_name, created_at, status FROM scrape_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT 300');
-        $jobs->execute([$uid]);
-        $jobs = $jobs->fetchAll();
+
+        // 任务下拉：排除任务自身，只列当前国家、关键词等条件下实际产出过商家的任务。
+        [$jobFacetWhere, $jobFacetParams] = $buildFacet(['job']);
+        $jobFacetSql = 'WHERE j.user_id = ? AND ' . implode(' AND ', $jobFacetWhere);
+        $jobsStmt = db()->prepare("SELECT DISTINCT j.id, j.task_name, j.created_at, j.status
+                FROM scrape_jobs j
+                JOIN business_sources bs ON bs.job_id = j.id
+                JOIN businesses b ON b.id = bs.business_id
+                {$jobFacetSql}
+                ORDER BY j.created_at DESC
+                LIMIT 300");
+        $jobsStmt->execute(array_merge([$uid], $jobFacetParams));
+        $jobs = $jobsStmt->fetchAll();
+        if ($jobId !== '' && !array_filter($jobs, static fn(array $row): bool => (string) $row['id'] === $jobId)) {
+            $jobStmt = db()->prepare('SELECT id, task_name, created_at, status FROM scrape_jobs WHERE id = ? AND user_id = ?');
+            $jobStmt->execute([$jobId, $uid]);
+            if ($selectedJob = $jobStmt->fetch()) array_unshift($jobs, $selectedJob);
+        }
         $summaryStmt = db()->prepare("SELECT COUNT(*) total,
             SUM(CASE WHEN email_status = 'found' THEN 1 ELSE 0 END) with_email,
             SUM(CASE WHEN latitude IS NOT NULL THEN 1 ELSE 0 END) with_coords,

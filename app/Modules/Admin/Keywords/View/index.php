@@ -6,6 +6,12 @@ $filterQuery = array_filter([
 ], static fn ($v) => $v !== '' && $v !== null);
 $total = count($keywords);
 $languageCount = count($languageStats ?? []);
+$editing = $editing ?? null;
+$formAction = $editing ? '/keywords/' . (int) $editing['id'] : '/keywords';
+$formKeyword = $editing['keyword'] ?? '';
+$formLang = $editing['language_code'] ?? 'en';
+$formNotes = $editing['notes'] ?? '';
+$formActive = $editing ? (int) $editing['is_active'] === 1 : true;
 $languageOptions = ['en' => '英语', 'zh' => '中文', 'ja' => '日语', 'de' => '德语', 'fr' => '法语', 'es' => '西班牙语', 'pt' => '葡萄牙语', 'it' => '意大利语', 'nl' => '荷兰语', 'ar' => '阿拉伯语', 'ko' => '韩语', 'ru' => '俄语', 'pl' => '波兰语', 'tr' => '土耳其语', 'id' => '印度尼西亚语', 'th' => '泰语', 'vi' => '越南语', 'hi' => '印地语'];
 ?>
 <section class="reveal mb-7">
@@ -80,7 +86,9 @@ $languageOptions = ['en' => '英语', 'zh' => '中文', 'ja' => '日语', 'de' =
                             <td>
                                 <div class="flex justify-end gap-1">
                                     <a href="/jobs/create?keyword=<?= (int) $k['id'] ?>" class="grid h-7 w-7 place-items-center rounded-md text-slate-600 hover:bg-white/[0.05] hover:text-signal" title="用此词创建任务"><?= icon('crosshair', 'h-3.5 w-3.5') ?></a>
+                                    <a href="/keywords?edit=<?= (int) $k['id'] ?>" class="grid h-7 w-7 place-items-center rounded-md text-slate-600 hover:bg-white/[0.05] hover:text-electric" title="编辑关键词"><?= icon('edit', 'h-3.5 w-3.5') ?></a>
                                     <form method="post" action="/keywords/<?= (int) $k['id'] ?>/toggle"><?= csrf_field() ?><button class="grid h-7 w-7 place-items-center rounded-md text-slate-600 hover:bg-white/[0.05] hover:text-amber-300" title="切换状态"><?= icon('sync', 'h-3.5 w-3.5') ?></button></form>
+                                    <form method="post" action="/keywords/<?= (int) $k['id'] ?>/delete" onsubmit="return confirm('删除关键词「<?= e($k['keyword']) ?>」？相关任务的预设会解除，但历史商家不受影响。')"><?= csrf_field() ?><button class="grid h-7 w-7 place-items-center rounded-md text-slate-600 hover:bg-rose-400/[0.08] hover:text-rose-300" title="删除关键词"><?= icon('trash', 'h-3.5 w-3.5') ?></button></form>
                                 </div>
                             </td>
                         </tr>
@@ -93,16 +101,17 @@ $languageOptions = ['en' => '英语', 'zh' => '中文', 'ja' => '日语', 'de' =
 
     <div class="space-y-4 xl:col-span-4">
         <section class="panel reveal reveal-delay-2">
-            <div class="panel-head"><div><div class="eyebrow mb-1">新增关键词</div><h2 class="panel-title"><?= icon('plus', 'h-4 w-4 text-signal') ?> 添加关键词</h2></div></div>
-            <form method="post" action="/keywords" class="space-y-3 p-5">
+            <div class="panel-head"><div><div class="eyebrow mb-1"><?= $editing ? '编辑关键词' : '新增关键词' ?></div><h2 class="panel-title"><?= icon($editing ? 'edit' : 'plus', 'h-4 w-4 text-signal') ?> <?= $editing ? '修改关键词' : '添加关键词' ?></h2></div><?php if ($editing): ?><a href="/keywords" class="font-mono text-[11px] uppercase tracking-wider text-slate-600 hover:text-signal">取消</a><?php endif; ?></div>
+            <form method="post" action="<?= e($formAction) ?>" class="space-y-3 p-5">
                 <?= csrf_field() ?>
-                <div><label class="label">关键词 *</label><input name="keyword" class="input" placeholder="industrial machinery importers" maxlength="300" required><p class="field-hint">关键词只填采购意图，不写国家和城市；国家和城市在任务选点或批量任务里指定。</p></div>
-                <div><label class="label">语言</label><select name="language_code" class="select"><?php foreach ($languageOptions as $code => $name): ?><option value="<?= e($code) ?>" <?= $code === 'en' ? 'selected' : '' ?>><?= e($name) ?></option><?php endforeach; ?></select></div>
+                <div><label class="label">关键词 *</label><input name="keyword" value="<?= e($formKeyword) ?>" class="input" placeholder="industrial machinery importers" maxlength="300" required><p class="field-hint">关键词只填采购意图，不写国家和城市；国家和城市在任务选点或批量任务里指定。</p></div>
+                <div><label class="label">语言</label><select name="language_code" class="select"><?php foreach ($languageOptions as $code => $name): ?><option value="<?= e($code) ?>" <?= $formLang === $code ? 'selected' : '' ?>><?= e($name) ?></option><?php endforeach; ?></select></div>
                 <div class="grid grid-cols-2 gap-2">
-                    <div><label class="label">状态</label><label class="flex h-[42px] items-center gap-2 rounded-xl border border-white/[0.09] bg-ink-950/60 px-3 text-[13px] text-slate-400"><input type="checkbox" name="is_active" value="1" checked class="accent-[#20e3bd]"> 启用</label></div>
-                    <div><label class="label">备注</label><input name="notes" class="input" placeholder="可选"></div>
+                    <div><label class="label">状态</label><label class="flex h-[42px] items-center gap-2 rounded-xl border border-white/[0.09] bg-ink-950/60 px-3 text-[13px] text-slate-400"><input type="checkbox" name="is_active" value="1" <?= $formActive ? 'checked' : '' ?> class="accent-[#20e3bd]"> 启用</label></div>
+                    <div><label class="label">备注</label><input name="notes" value="<?= e($formNotes) ?>" class="input" placeholder="可选"></div>
                 </div>
-                <button class="btn btn-primary w-full"><?= icon('key', 'h-4 w-4') ?> 加入词库</button>
+                <button class="btn btn-primary w-full"><?= icon($editing ? 'check' : 'key', 'h-4 w-4') ?> <?= $editing ? '保存修改' : '加入词库' ?></button>
+                <?php if ($editing): ?><p class="text-center font-mono text-[10px] uppercase tracking-wider text-slate-700">ID <?= (int) $editing['id'] ?> · 仅当前租户可见</p><?php endif; ?>
             </form>
         </section>
 

@@ -13,6 +13,7 @@ final class KeywordController extends Controller
         $lang = trim((string) ($_GET['lang'] ?? ''));
         $status = $_GET['status'] ?? 'active';
         $q = trim((string) ($_GET['q'] ?? ''));
+        $editId = (int) ($_GET['edit'] ?? 0);
 
         $uid = $this->userId();
         $where = ['k.user_id = ?'];
@@ -36,6 +37,13 @@ final class KeywordController extends Controller
         $languageStats = $languageStmt->fetchAll();
         $languages = array_map(static fn ($row) => ['language_code' => $row['language_code']], $languageStats);
 
+        $editing = null;
+        if ($editId > 0) {
+            $editStmt = db()->prepare('SELECT * FROM keywords WHERE id = ? AND user_id = ?');
+            $editStmt->execute([$editId, $uid]);
+            $editing = $editStmt->fetch() ?: null;
+        }
+
         return $this->view('Admin/Keywords/View/index', [
             'pageTitle' => 'B2B 关键词库',
             'active' => 'keywords',
@@ -43,6 +51,7 @@ final class KeywordController extends Controller
             'languages' => $languages,
             'languageStats' => $languageStats,
             'filters' => compact('lang', 'status', 'q'),
+            'editing' => $editing,
             'activeCount' => (int) (static function () use ($uid): int { $s = db()->prepare('SELECT COUNT(*) FROM keywords WHERE user_id = ? AND is_active = 1'); $s->execute([$uid]); return (int) $s->fetchColumn(); })(),
             'totalCount' => (int) (static function () use ($uid): int { $s = db()->prepare('SELECT COUNT(*) FROM keywords WHERE user_id = ?'); $s->execute([$uid]); return (int) $s->fetchColumn(); })(),
         ]);
@@ -99,17 +108,48 @@ final class KeywordController extends Controller
     public function update(array $params): string
     {
         $id = (int) $params['id'];
+        $uid = $this->userId();
+        $exists = db()->prepare('SELECT COUNT(*) FROM keywords WHERE id = ? AND user_id = ?');
+        $exists->execute([$id, $uid]);
+        if ((int) $exists->fetchColumn() === 0) {
+            $this->flashError('关键词不存在或无权修改。');
+            $this->redirect('/keywords');
+        }
+        $keyword = trim((string) $this->input('keyword'));
+        $lang = $this->languageInput();
+        if (mb_strlen($keyword) < 2 || mb_strlen($keyword) > 300) {
+            $this->flashError('关键词需要 2–300 个字符。');
+            $this->redirect('/keywords?edit=' . $id);
+        }
+        if ($this->duplicateExists($keyword, $lang, $id)) {
+            $this->flashError('已存在相同的语言 / 关键词组合。');
+            $this->redirect('/keywords?edit=' . $id);
+        }
         $stmt = db()->prepare('UPDATE keywords SET language_code = ?, keyword = ?, is_active = ?, notes = ? WHERE id = ? AND user_id = ?');
         $stmt->execute([
-            $this->languageInput(),
-            trim((string) $this->input('keyword')),
+            $lang,
+            $keyword,
             $this->boolean('is_active') ? 1 : 0,
             $this->input('notes') ?: null,
             $id,
-            $this->userId(),
+            $uid,
         ]);
         audit('keyword.update', 'keyword', (string) $id);
         $this->flashSuccess('关键词已更新。');
+        $this->redirect('/keywords');
+    }
+
+    public function delete(array $params): string
+    {
+        $id = (int) $params['id'];
+        $stmt = db()->prepare('DELETE FROM keywords WHERE id = ? AND user_id = ?');
+        $stmt->execute([$id, $this->userId()]);
+        if ($stmt->rowCount() === 0) {
+            $this->flashError('关键词不存在或无权删除。');
+        } else {
+            audit('keyword.delete', 'keyword', (string) $id);
+            $this->flashSuccess('关键词已删除。');
+        }
         $this->redirect('/keywords');
     }
 
@@ -126,10 +166,16 @@ final class KeywordController extends Controller
         return preg_replace('/[^a-zA-Z-]/', '', (string) $this->input('language_code', 'en')) ?: 'en';
     }
 
-    private function duplicateExists(string $keyword, string $lang): bool
+    private function duplicateExists(string $keyword, string $lang, int $excludeId = 0): bool
     {
-        $stmt = db()->prepare('SELECT COUNT(*) FROM keywords WHERE user_id = ? AND lower(keyword) = lower(?) AND language_code = ?');
-        $stmt->execute([$this->userId(), $keyword, $lang]);
+        $sql = 'SELECT COUNT(*) FROM keywords WHERE user_id = ? AND lower(keyword) = lower(?) AND language_code = ?';
+        $params = [$this->userId(), $keyword, $lang];
+        if ($excludeId > 0) {
+            $sql .= ' AND id <> ?';
+            $params[] = $excludeId;
+        }
+        $stmt = db()->prepare($sql);
+        $stmt->execute($params);
         return (int) $stmt->fetchColumn() > 0;
     }
 }
