@@ -137,7 +137,6 @@ $apiEndpoints = [
             </div>
             <div class="space-y-2 p-4">
                 <div class="flex justify-between text-[13px]"><span class="text-slate-600">活跃国家</span><span class="font-mono text-slate-300"><?= fmt_number($health['countries']) ?></span></div>
-                <div class="flex justify-between text-[13px]"><span class="text-slate-600">行业分类</span><span class="font-mono text-slate-300"><?= fmt_number($health['industries']) ?></span></div>
                 <div class="flex justify-between text-[13px]"><span class="text-slate-600">活跃关键词</span><span class="font-mono text-slate-300"><?= fmt_number($health['keywords']) ?></span></div>
             </div>
         </section>

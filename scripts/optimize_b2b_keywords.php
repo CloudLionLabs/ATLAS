@@ -64,8 +64,8 @@ $map = [
     '生活雑貨 卸売' => '生活雑貨 卸売',
 ];
 
-$select = $pdo->prepare('SELECT id, user_id, keyword, industry_id, language_code FROM keywords WHERE keyword = ?');
-$duplicate = $pdo->prepare('SELECT COUNT(*) FROM keywords WHERE user_id = ? AND keyword = ? AND COALESCE(industry_id,0) = ? AND language_code = ? AND id <> ?');
+$select = $pdo->prepare('SELECT id, user_id, keyword, language_code FROM keywords WHERE keyword = ?');
+$duplicate = $pdo->prepare('SELECT COUNT(*) FROM keywords WHERE user_id = ? AND keyword = ? AND language_code = ? AND id <> ?');
 $update = $pdo->prepare('UPDATE keywords SET keyword = ? WHERE id = ?');
 $updated = 0;
 $skipped = 0;
@@ -75,7 +75,7 @@ try {
         if ($old === $new) continue;
         $select->execute([$old]);
         foreach ($select->fetchAll() as $row) {
-            $duplicate->execute([$row['user_id'], $new, (int) $row['industry_id'], $row['language_code'], $row['id']]);
+            $duplicate->execute([$row['user_id'], $new, $row['language_code'], $row['id']]);
             if ((int) $duplicate->fetchColumn() > 0) {
                 $skipped++;
                 echo "Skip duplicate for user {$row['user_id']}: {$old}\n";

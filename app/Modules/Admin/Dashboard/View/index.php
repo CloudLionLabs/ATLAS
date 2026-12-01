@@ -295,7 +295,7 @@ $statusState = $scraperStatus['state'] ?? 'unknown';
                         <span class="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/[0.07] bg-white/[0.03] font-mono text-[12px] text-slate-400 group-hover:border-signal/20 group-hover:text-signal"><?= e(initials($b['business_name'])) ?></span>
                         <span class="min-w-0 flex-1">
                             <span class="block truncate text-[14px] font-medium text-slate-200 group-hover:text-white"><?= e($b['business_name']) ?></span>
-                            <span class="mt-0.5 flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-slate-600"><?= flag_emoji($b['iso2'] ?? '') ?> <?= e($b['city'] ? place_name_cn($b['city']) : '—') ?> <span class="text-slate-700">/</span> <?= e(industry_name_display($b['industry_id'] ?? null, $b['industry_name'] ?? null)) ?></span>
+                            <span class="mt-0.5 flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-slate-600"><?= flag_emoji($b['iso2'] ?? '') ?> <?= e($b['city'] ? place_name_cn($b['city']) : '—') ?><?= !empty($b['search_keyword']) ? ' <span class="text-slate-700">/</span> ' . e($b['search_keyword']) : '' ?></span>
                         </span>
                         <span class="font-mono text-[12px] <?= ((int) $b['completeness_score'] >= 70) ? 'text-signal' : 'text-slate-600' ?>"><?= (int) $b['completeness_score'] ?>%</span>
                     </a>

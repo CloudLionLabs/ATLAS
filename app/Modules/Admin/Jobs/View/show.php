@@ -28,8 +28,6 @@ if (!empty($job['submitted_at']) && !empty($job['completed_at'])) {
             <p class="mt-2 flex flex-wrap items-center gap-2 text-[15px] text-slate-500">
                 <span class="flex items-center gap-1.5"><?= flag_emoji($job['iso2'] ?? '') ?> <?= e(country_name_cn($job['iso2'] ?? '', $job['country_name'] ?? '未指定国家')) ?><?= $job['region_name'] ? ' / ' . e(place_name_cn($job['region_name'])) : '' ?></span>
                 <span class="text-slate-700">·</span>
-                <span><?= e(industry_name_display($job['industry_id'] ? (int) $job['industry_id'] : null, $job['industry_name'] ?? null)) ?></span>
-                <span class="text-slate-700">·</span>
                 <span class="font-mono text-[13px]"><?= e($job['language_code']) ?></span>
             </p>
         </div>
@@ -123,6 +121,50 @@ if (!empty($job['submitted_at']) && !empty($job['completed_at'])) {
             </div>
         </div>
     </div>
+<?php endif; ?>
+
+<?php if ($jobBusinesses): ?>
+    <section class="panel reveal reveal-delay-2 mb-4 overflow-hidden">
+        <div class="panel-head">
+            <div>
+                <div class="eyebrow mb-1">采集结果</div>
+                <h2 class="panel-title"><?= icon('building', 'h-4 w-4 text-signal') ?> 本任务导入的商家</h2>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="tag tag-signal"><?= fmt_number($businessCount) ?> 家</span>
+                <a href="/businesses?job=<?= e($job['id']) ?>" class="btn btn-ghost btn-sm">在资料库中筛选 <?= icon('chevron-right', 'h-3.5 w-3.5') ?></a>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>商家</th><th>城市</th><th>关键词</th><th>联系方式</th><th>评分</th><th class="text-right">操作</th></tr></thead>
+                <tbody>
+                <?php foreach ($jobBusinesses as $b): ?>
+                    <tr>
+                        <td><a href="/businesses/<?= (int) $b['id'] ?>" class="block max-w-[260px] truncate text-[14px] font-medium text-slate-200 hover:text-signal"><?= e($b['business_name']) ?></a></td>
+                        <td><span class="text-[13px] text-slate-400"><?= e($b['city'] ? place_name_cn($b['city']) : '—') ?></span></td>
+                        <td><span class="text-[13px] text-slate-400"><?= e($b['search_keyword'] ?: $job['keyword_text']) ?></span></td>
+                        <td>
+                            <div class="flex items-center gap-2">
+                                <?php if ($b['phone']): ?><span class="grid h-6 w-6 place-items-center rounded-md border border-emerald-400/15 bg-emerald-400/[0.05] text-emerald-400/80" title="<?= e($b['phone']) ?>"><?= icon('phone', 'h-3 w-3') ?></span><?php endif; ?>
+                                <?php if ($b['website']): ?><a href="<?= e($b['website']) ?>" target="_blank" rel="noopener noreferrer" class="grid h-6 w-6 place-items-center rounded-md border border-electric/15 bg-electric/[0.05] text-electric/80" title="<?= e($b['website']) ?>"><?= icon('external', 'h-3 w-3') ?></a><?php endif; ?>
+                                <?php if ((int) $b['email_count'] > 0): ?><span class="grid h-6 w-6 place-items-center rounded-md border border-plasma/15 bg-plasma/[0.05] text-plasma/80"><?= icon('mail', 'h-3 w-3') ?></span><?php endif; ?>
+                                <?php if (!$b['phone'] && !$b['website'] && (int) $b['email_count'] === 0): ?><span class="font-mono text-[12px] text-slate-700">—</span><?php endif; ?>
+                            </div>
+                        </td>
+                        <td><span class="font-mono text-[13px] text-amber-300"><?= $b['rating'] !== null ? '★ ' . number_format((float) $b['rating'], 1) : '—' ?></span></td>
+                        <td class="text-right"><a href="/businesses/<?= (int) $b['id'] ?>" class="inline-grid h-7 w-7 place-items-center rounded-md text-slate-600 transition hover:bg-white/[0.05] hover:text-signal"><?= icon('chevron-right', 'h-3.5 w-3.5') ?></a></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php if ($businessCount > count($jobBusinesses)): ?>
+            <div class="border-t border-white/[0.06] px-4 py-3 text-center">
+                <a href="/businesses?job=<?= e($job['id']) ?>" class="btn btn-secondary btn-sm">查看全部 <?= fmt_number($businessCount) ?> 家</a>
+            </div>
+        <?php endif; ?>
+    </section>
 <?php endif; ?>
 
 <?php if ($job['error_message']): ?>

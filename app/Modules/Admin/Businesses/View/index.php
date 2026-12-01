@@ -2,7 +2,8 @@
 $queryBase = array_filter([
     'q' => $filters['q'],
     'country' => $filters['countryId'] ?: null,
-    'industry' => $filters['industryId'] ?: null,
+    'keyword' => $filters['keywordFilter'] ?: null,
+    'job' => $filters['jobId'] ?: null,
     'has_phone' => $filters['hasPhone'] !== '' ? $filters['hasPhone'] : null,
     'has_website' => $filters['hasWebsite'] !== '' ? $filters['hasWebsite'] : null,
     'has_email' => $filters['hasEmail'] !== '' ? $filters['hasEmail'] : null,
@@ -18,7 +19,7 @@ $activeFilters = count($queryBase);
         <div>
             <div class="eyebrow-live mb-3"><span class="terminal-dot"></span> 商业情报 / 标准化资产</div>
             <h1 class="page-title">商家<span class="text-signal">资料库</span></h1>
-            <p class="page-subtitle">按国家、城市、行业、联系方式与完整度筛选全球商家。原始采集行永久保留，标准化资料用于检索和导出。</p>
+            <p class="page-subtitle">按国家、城市、搜索关键词、采集任务、联系方式与完整度筛选全球商家。原始采集行永久保留，标准化资料用于检索和导出。</p>
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="/exports" class="btn btn-secondary"><?= icon('download') ?> 导出数据</a>
@@ -60,10 +61,16 @@ $activeFilters = count($queryBase);
                         <option value="<?= (int) $c['id'] ?>" <?= (int) $filters['countryId'] === (int) $c['id'] ? 'selected' : '' ?>><?= e(country_name_cn($c['iso2'], $c['name_en'])) ?></option>
                     <?php endforeach; ?>
                 </select>
-                <select name="industry" class="select !w-auto min-w-[150px]">
-                    <option value="">全部行业</option>
-                    <?php foreach ($industries as $i): ?>
-                        <option value="<?= (int) $i['id'] ?>" <?= (int) $filters['industryId'] === (int) $i['id'] ? 'selected' : '' ?>><?= e(industry_name_display((int) $i['id'], $i['name'])) ?></option>
+                <select name="keyword" class="select !w-auto min-w-[170px]">
+                    <option value="">全部搜索关键词</option>
+                    <?php foreach ($keywordOptions as $kw): ?>
+                        <option value="<?= e($kw['keyword']) ?>" <?= $filters['keywordFilter'] === $kw['keyword'] ? 'selected' : '' ?>><?= e($kw['keyword']) ?>（<?= (int) $kw['cnt'] ?>）</option>
+                    <?php endforeach; ?>
+                </select>
+                <select name="job" class="select !w-auto min-w-[200px]">
+                    <option value="">全部采集任务</option>
+                    <?php foreach ($jobs as $j): ?>
+                        <option value="<?= e($j['id']) ?>" <?= $filters['jobId'] === $j['id'] ? 'selected' : '' ?>><?= e(mb_strimwidth($j['task_name'], 0, 40, '…')) ?> · <?= e(fmt_datetime($j['created_at'])) ?></option>
                     <?php endforeach; ?>
                 </select>
                 <select name="sort" class="select !w-auto min-w-[130px]" data-auto-submit>
@@ -120,7 +127,7 @@ $activeFilters = count($queryBase);
         <div class="empty">
             <div class="empty-icon"><?= icon('building', 'h-6 w-6') ?></div>
             <div class="text-[16px] font-medium text-slate-300"><?= $activeFilters ? '没有匹配的商家' : '商家资料库等待数据接入' ?></div>
-            <p class="mt-2 max-w-md text-[14px] leading-5 text-slate-600"><?= $activeFilters ? '尝试减少筛选条件，或检查国家、行业与联系方式过滤。' : '在采集任务中导入采集引擎 CSV，系统会自动清洗、去重并建立来源关联。' ?></p>
+            <p class="mt-2 max-w-md text-[14px] leading-5 text-slate-600"><?= $activeFilters ? '尝试减少筛选条件，或检查国家、关键词、采集任务与联系方式过滤。' : '在采集任务中导入采集引擎 CSV，系统会自动清洗、去重并建立来源关联。' ?></p>
             <div class="mt-5 flex gap-2">
                 <?php if ($activeFilters): ?><a href="/businesses" class="btn btn-secondary btn-sm">清除筛选</a><?php else: ?><a href="/jobs" class="btn btn-primary btn-sm">前往采集任务</a><?php endif; ?>
             </div>
@@ -129,7 +136,7 @@ $activeFilters = count($queryBase);
         <div class="table-wrap">
             <table class="data-table">
                 <thead>
-                <tr><th>商家</th><th>市场</th><th>行业</th><th>联系方式</th><th>评分</th><th>完整度</th><th>来源</th><th class="text-right">操作</th></tr>
+                <tr><th>商家</th><th>市场</th><th>搜索关键词</th><th>联系方式</th><th>评分</th><th>完整度</th><th>来源</th><th class="text-right">操作</th></tr>
                 </thead>
                 <tbody>
                 <?php foreach ($businesses as $b): ?>
@@ -147,7 +154,7 @@ $activeFilters = count($queryBase);
                             <span class="flex items-center gap-1.5 whitespace-nowrap"><?= flag_emoji($b['iso2'] ?? '') ?> <?= e($b['city'] ? place_name_cn($b['city']) : country_name_cn($b['iso2'] ?? '', $b['country_name'] ?? '—')) ?></span>
                             <span class="mt-1 block text-[12px] text-slate-600"><?= e(country_name_cn($b['iso2'] ?? '', $b['country_name'] ?? '—')) ?></span>
                         </td>
-                        <td><span class="text-[13px] text-slate-400"><?= e(industry_name_display($b['industry_id'] ? (int) $b['industry_id'] : null, $b['industry_name'] ?? null)) ?></span></td>
+                        <td><span class="block max-w-[200px] truncate text-[13px] text-slate-400" title="<?= e($b['search_keyword'] ?? '') ?>"><?= e($b['search_keyword'] ?: '—') ?></span></td>
                         <td>
                             <div class="flex items-center gap-2">
                                 <?php if ($b['phone']): ?><span class="grid h-6 w-6 place-items-center rounded-md border border-emerald-400/15 bg-emerald-400/[0.05] text-emerald-400/80" title="<?= e($b['phone']) ?>"><?= icon('phone', 'h-3 w-3') ?></span><?php endif; ?>

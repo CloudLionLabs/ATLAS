@@ -73,6 +73,6 @@
             <div><label class="label" for="new_role">角色</label><select id="new_role" name="role" class="select"><option value="member">成员</option><option value="admin">管理员</option></select></div>
             <button type="submit" class="btn btn-primary w-full justify-center">创建账号</button>
         </form>
-        <p class="field-hint mt-3">成员只能看到自己创建的采集任务、商家、关键词和导出文件；国家、城市和 B2B 行业作为公共字典共享。</p>
+        <p class="field-hint mt-3">成员只能看到自己创建的采集任务、商家、关键词和导出文件；国家、城市和关键词作为公共字典共享。</p>
     </aside>
 </div>

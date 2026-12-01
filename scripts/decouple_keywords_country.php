@@ -86,8 +86,15 @@ try {
         }
     }
     $pdo->exec('ALTER TABLE keywords DROP COLUMN country_id');
-    $pdo->exec('ALTER TABLE keywords ADD INDEX idx_keywords_filters (industry_id, language_code, is_active), ADD INDEX idx_keywords_picker (user_id, is_active, industry_id, language_code)');
-    echo "keywords.country_id dropped; industry+language indexes recreated.\n";
+    // 分类列可能已在 remove_keyword_category.php 中删除，存在时再建组合索引。
+    $hasIndustry = (bool) $pdo->query("SHOW COLUMNS FROM keywords LIKE 'industry_id'")->fetch();
+    if ($hasIndustry) {
+        $pdo->exec('ALTER TABLE keywords ADD INDEX idx_keywords_filters (industry_id, language_code, is_active), ADD INDEX idx_keywords_picker (user_id, is_active, industry_id, language_code)');
+        echo "keywords.country_id dropped; industry+language indexes recreated.\n";
+    } else {
+        $pdo->exec('ALTER TABLE keywords ADD INDEX idx_keywords_filters (language_code, is_active), ADD INDEX idx_keywords_picker (user_id, is_active, language_code)');
+        echo "keywords.country_id dropped; language indexes recreated.\n";
+    }
 } catch (Throwable $e) {
     fwrite(STDERR, 'Schema migration failed: ' . $e->getMessage() . "\n");
     exit(1);

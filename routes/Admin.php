@@ -6,7 +6,6 @@ use App\Modules\Admin\Businesses\Controller\BusinessController;
 use App\Modules\Admin\Countries\Controller\CountryController;
 use App\Modules\Admin\Dashboard\Controller\DashboardController;
 use App\Modules\Admin\Exports\Controller\ExportController;
-use App\Modules\Admin\Industries\Controller\IndustryController;
 use App\Modules\Admin\Jobs\Controller\JobController;
 use App\Modules\Admin\Keywords\Controller\KeywordController;
 use App\Modules\Admin\Quality\Controller\DataQualityController;
@@ -62,11 +61,6 @@ $router->post('/countries', [CountryController::class, 'store']);
 $router->post('/countries/{id}', [CountryController::class, 'update']);
 $router->post('/regions', [CountryController::class, 'storeRegion']);
 $router->post('/regions/{id}', [CountryController::class, 'updateRegion']);
-
-$router->get('/industries', [IndustryController::class, 'index']);
-$router->post('/industries', [IndustryController::class, 'store']);
-$router->post('/industries/{id}', [IndustryController::class, 'update']);
-$router->post('/industries/{id}/translation', [IndustryController::class, 'translation']);
 
 $router->get('/keywords', [KeywordController::class, 'index']);
 $router->post('/keywords', [KeywordController::class, 'store']);

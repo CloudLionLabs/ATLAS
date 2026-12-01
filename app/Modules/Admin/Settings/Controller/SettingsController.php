@@ -25,7 +25,6 @@ final class SettingsController extends Controller
         $scraper = (new ScraperClient())->baseUrl();
         $status = scraper_status_cache();
         $countryCount = (int) db()->query('SELECT COUNT(*) FROM countries WHERE is_active = 1')->fetchColumn();
-        $industryCount = (int) db()->query('SELECT COUNT(*) FROM industries WHERE is_active = 1')->fetchColumn();
         $keywordCountStmt = db()->prepare('SELECT COUNT(*) FROM keywords WHERE user_id = ? AND is_active = 1');
         $keywordCountStmt->execute([$this->userId()]);
         $keywordCount = (int) $keywordCountStmt->fetchColumn();
@@ -38,7 +37,6 @@ final class SettingsController extends Controller
             'status' => $status,
             'health' => [
                 'countries' => $countryCount,
-                'industries' => $industryCount,
                 'keywords' => $keywordCount,
                 'database_size' => $dbSize,
                 'php' => PHP_VERSION,

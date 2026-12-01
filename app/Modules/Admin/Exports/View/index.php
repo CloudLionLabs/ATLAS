@@ -29,17 +29,16 @@ if ($selectedFile && !preg_match('/^atlas-businesses-u[0-9]+-[0-9]{8}-[0-9]{6}\.
         </div>
         <form method="post" action="/exports/csv" class="space-y-4 p-5">
             <?= csrf_field() ?>
-            <p class="font-mono text-[10px] uppercase tracking-wider text-slate-600">下拉只列出当前账号已采集到的国家和行业；括号内为可导出行数。</p>
+            <p class="font-mono text-[10px] uppercase tracking-wider text-slate-600">下拉只列出当前账号已采集到的国家；括号内为可导出行数。</p>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div><label class="label">已采集国家</label><select name="country" class="select"><option value="0">全部已采集国家</option><?php foreach ($countries as $c): ?><option value="<?= (int) $c['id'] ?>"><?= e(country_name_cn($c['iso2'], $c['name_en'])) ?>（<?= fmt_number($c['business_count']) ?>）</option><?php endforeach; ?><?php if ($unassignedCountry > 0): ?><option value="-1">未指定国家（<?= fmt_number($unassignedCountry) ?>）</option><?php endif; ?></select></div>
-                <div><label class="label">已采集行业</label><select name="industry" class="select"><option value="0">全部已采集行业</option><?php foreach ($industries as $i): ?><option value="<?= (int) $i['id'] ?>"><?= e(industry_name_display((int) $i['id'], $i['name'])) ?>（<?= fmt_number($i['business_count']) ?>）</option><?php endforeach; ?><?php if ($unassignedIndustry > 0): ?><option value="-1">未分类（<?= fmt_number($unassignedIndustry) ?>）</option><?php endif; ?></select></div>
                 <div><label class="label">邮箱状态</label><select name="has_email" class="select"><option value="">全部</option><option value="1">仅已发现邮箱</option></select></div>
                 <div><label class="label">最低完整度</label><select name="completeness_min" class="select"><option value="0">不限</option><option value="80">80% 以上</option><option value="60">60% 以上</option><option value="40">40% 以上</option></select></div>
             </div>
             <div class="rounded-xl border border-white/[0.07] bg-ink-950/40 p-4">
                 <div class="flex items-center gap-2 text-[13px] text-slate-400"><?= icon('database', 'h-3.5 w-3.5 text-slate-500') ?> 导出字段</div>
                 <div class="mt-2 flex flex-wrap gap-1.5">
-                    <?php foreach (['商家名称', '行业', '国家', '城市', '地址', '商家介绍', '电话', '官网', '邮箱', '评分', '评论数', '完整度', 'Data ID', '经纬度'] as $field): ?><span class="tag"><?= e($field) ?></span><?php endforeach; ?>
+                    <?php foreach (['商家名称', '搜索关键词', '国家', '城市', '地址', '商家介绍', '电话', '官网', '邮箱', '评分', '评论数', '完整度', 'Data ID', '经纬度'] as $field): ?><span class="tag"><?= e($field) ?></span><?php endforeach; ?>
                 </div>
                 <p class="mt-2 font-mono text-[10px] uppercase tracking-wider text-slate-700">已排除原始评论正文 · 电话 / 邮编按文本保存</p>
             </div>

@@ -1,11 +1,10 @@
 <?php
 $total = max(0, (int) $quality['total']);
-$score = $total > 0 ? max(0, 100 - (int) round((($quality['missing_phone'] + $quality['missing_website'] + $quality['missing_email'] + $quality['missing_industry']) / (4 * $total)) * 100)) : 100;
+$score = $total > 0 ? max(0, 100 - (int) round((($quality['missing_phone'] + $quality['missing_website'] + $quality['missing_email']) / (3 * $total)) * 100)) : 100;
 $issues = [
     ['key' => 'missing_phone', 'label' => '缺少电话', 'en' => '缺少电话', 'value' => $quality['missing_phone'], 'icon' => 'phone', 'color' => 'text-hazard', 'href' => '/businesses?has_phone=0'],
     ['key' => 'missing_website', 'label' => '缺少官网', 'en' => '缺少官网', 'value' => $quality['missing_website'], 'icon' => 'link', 'color' => 'text-electric', 'href' => '/businesses?has_website=0'],
     ['key' => 'missing_email', 'label' => '缺少邮箱', 'en' => '缺少邮箱', 'value' => $quality['missing_email'], 'icon' => 'mail', 'color' => 'text-plasma', 'href' => '/businesses?has_email=0'],
-    ['key' => 'missing_industry', 'label' => '缺少行业', 'en' => '缺少行业', 'value' => $quality['missing_industry'], 'icon' => 'layers', 'color' => 'text-slate-300', 'href' => '/businesses'],
     ['key' => 'missing_address', 'label' => '地址不完整', 'en' => '地址不完整', 'value' => $quality['missing_address'], 'icon' => 'map-pin', 'color' => 'text-rose-300', 'href' => '/businesses'],
     ['key' => 'bad_coords', 'label' => '坐标异常', 'en' => '坐标异常', 'value' => $quality['bad_coords'], 'icon' => 'crosshair', 'color' => 'text-rose-300', 'href' => '/businesses'],
 ];
@@ -113,7 +112,6 @@ $issues = [
         ['title' => '缺少电话', 'rows' => $missingPhone, 'icon' => 'phone', 'href' => '/businesses?has_phone=0'],
         ['title' => '缺少官网', 'rows' => $missingWebsite, 'icon' => 'link', 'href' => '/businesses?has_website=0'],
         ['title' => '缺少邮箱', 'rows' => $missingEmail, 'icon' => 'mail', 'href' => '/businesses?has_email=0'],
-        ['title' => '缺少行业', 'rows' => $missingIndustry, 'icon' => 'layers', 'href' => '/businesses'],
     ] as $block): ?>
         <section class="panel reveal reveal-delay-3">
             <div class="panel-head">

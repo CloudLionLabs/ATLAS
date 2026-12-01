@@ -88,18 +88,16 @@ CREATE TABLE IF NOT EXISTS industry_translations (
 CREATE TABLE IF NOT EXISTS keywords (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id BIGINT UNSIGNED NOT NULL,
-    industry_id BIGINT UNSIGNED NULL,
     language_code VARCHAR(12) NOT NULL DEFAULT 'en',
     keyword VARCHAR(300) NOT NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     notes VARCHAR(500) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    KEY idx_keywords_filters (industry_id, language_code, is_active),
+    KEY idx_keywords_filters (language_code, is_active),
     KEY idx_keywords_user (user_id, is_active, created_at),
-    KEY idx_keywords_picker (user_id, is_active, industry_id, language_code),
-    CONSTRAINT fk_keywords_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    CONSTRAINT fk_keywords_industry FOREIGN KEY (industry_id) REFERENCES industries(id) ON DELETE SET NULL
+    KEY idx_keywords_picker (user_id, is_active, language_code),
+    CONSTRAINT fk_keywords_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS scrape_batches (
@@ -175,6 +173,7 @@ CREATE TABLE IF NOT EXISTS businesses (
     business_name VARCHAR(500) NOT NULL,
     normalized_name VARCHAR(500) NULL,
     industry_id BIGINT UNSIGNED NULL,
+    search_keyword VARCHAR(255) NULL,
     country_id BIGINT UNSIGNED NULL,
     region_id BIGINT UNSIGNED NULL,
     country_code CHAR(2) NULL,
@@ -206,6 +205,7 @@ CREATE TABLE IF NOT EXISTS businesses (
     KEY idx_businesses_user (user_id, created_at),
     KEY idx_businesses_user_country (user_id, country_id),
     KEY idx_businesses_user_industry (user_id, industry_id),
+    KEY idx_businesses_user_keyword (user_id, search_keyword),
     KEY idx_businesses_user_phone (user_id, normalized_phone),
     KEY idx_businesses_user_name (user_id, normalized_name(191)),
     KEY idx_businesses_data_id (user_id, google_data_id),

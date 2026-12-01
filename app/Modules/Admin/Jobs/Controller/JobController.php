@@ -131,11 +131,10 @@ final class JobController extends Controller
         $page = min(max(1, $page), $pages);
 
         $sql = "SELECT j.*, c.iso2, c.name_en AS country_name, r.name AS region_name,
-                       i.name AS industry_name, k.keyword AS keyword_label
+                       k.keyword AS keyword_label
                 FROM scrape_jobs j
                 LEFT JOIN countries c ON c.id = j.country_id
                 LEFT JOIN regions r ON r.id = j.region_id
-                LEFT JOIN industries i ON i.id = j.industry_id
                 LEFT JOIN keywords k ON k.id = j.keyword_id
                 {$whereSql}
                 ORDER BY CASE j.status
@@ -269,18 +268,15 @@ final class JobController extends Controller
         ];
         if (!$selectedKeyword) {
             // No implicit keyword: the operator either types one or picks a
-            // preset from the keyword library. This avoids implying that a
-            // particular industry/market is preselected.
+            // preset from the keyword library.
             $defaults['keyword_text'] = '';
             $defaults['keyword_id'] = null;
-            $defaults['industry_id'] = null;
             $defaults['language_code'] = 'en';
         }
         foreach ($keywords as $k) {
             if ((int) $k['id'] === $selectedKeyword) {
                 $defaults['keyword_text'] = $k['keyword'];
                 $defaults['language_code'] = $k['language_code'];
-                $defaults['industry_id'] = (int) $k['industry_id'];
                 $defaults['task_name'] = mb_substr((string) $k['keyword'], 0, 60) . ' — ' . gmdate('m月d日');
                 // Preset keywords are universal: a keyword never moves the
                 // target country, city or map position.
@@ -347,8 +343,9 @@ final class JobController extends Controller
 
         $countryId = $this->integer('country_id') ?: null;
         $regionId = $this->resolveRegionSelection();
-        $industryId = $this->integer('industry_id') ?: null;
         $keywordId = $this->integer('keyword_id') ?: null;
+        // 分类已移除：任务不再记录行业，只保留关键词。
+        $industryId = null;
         if ($keywordId) {
             $keywordCheck = db()->prepare('SELECT id FROM keywords WHERE id = ? AND user_id = ?');
             $keywordCheck->execute([$keywordId, $this->userId()]);
@@ -469,6 +466,19 @@ final class JobController extends Controller
         $sourcesStmt = db()->prepare('SELECT COUNT(DISTINCT business_id) FROM business_sources WHERE job_id = ?');
         $sourcesStmt->execute([$job['id']]);
         $businessCount = (int) $sourcesStmt->fetchColumn();
+
+        // 任务完成后直接展示本任务导入的商家，便于回看结果。
+        $bizStmt = db()->prepare("SELECT b.id, b.business_name, b.city, b.phone, b.website, b.email_status,
+                    b.rating, b.review_count, b.search_keyword,
+                    (SELECT COUNT(*) FROM business_contacts bc WHERE bc.business_id = b.id AND bc.contact_type = 'email') AS email_count
+                FROM businesses b
+                JOIN business_sources bs ON bs.business_id = b.id
+                WHERE bs.job_id = ? AND b.user_id = ?
+                GROUP BY b.id
+                ORDER BY b.id
+                LIMIT 100");
+        $bizStmt->execute([$job['id'], $this->userId()]);
+        $jobBusinesses = $bizStmt->fetchAll();
         $batchCancelledCount = 0;
         if (!empty($job['batch_id'])) {
             $bc = db()->prepare("SELECT COUNT(*) FROM scrape_jobs WHERE batch_id = ? AND user_id = ? AND status = 'cancelled'");
@@ -484,6 +494,7 @@ final class JobController extends Controller
             'rawCount' => $rawCount,
             'logs' => $logs,
             'businessCount' => $businessCount,
+            'jobBusinesses' => $jobBusinesses,
             'batchCancelledCount' => $batchCancelledCount,
             'mapConfig' => config('map'),
             'useMap' => true,
@@ -896,7 +907,7 @@ final class JobController extends Controller
         $countries = db()->query('SELECT * FROM countries WHERE is_active = 1 ORDER BY name_en')->fetchAll();
         $regions = db()->query('SELECT r.* FROM regions r WHERE r.is_active = 1 ORDER BY r.name')->fetchAll();
         $industries = db()->query('SELECT * FROM industries WHERE is_active = 1 ORDER BY name')->fetchAll();
-        $keywordsStmt = db()->prepare('SELECT k.*, i.name AS industry_name FROM keywords k LEFT JOIN industries i ON i.id = k.industry_id WHERE k.user_id = ? AND k.is_active = 1 ORDER BY k.language_code, k.keyword');
+        $keywordsStmt = db()->prepare('SELECT k.* FROM keywords k WHERE k.user_id = ? AND k.is_active = 1 ORDER BY k.language_code, k.keyword');
         $keywordsStmt->execute([$this->userId()]);
         $keywords = $keywordsStmt->fetchAll();
         return $this->view('Admin/Jobs/View/batch', [
@@ -922,7 +933,7 @@ final class JobController extends Controller
         $countries = db()->query('SELECT * FROM countries WHERE is_active = 1 ORDER BY name_en')->fetchAll();
         $regions = db()->query('SELECT r.* FROM regions r WHERE r.is_active = 1 ORDER BY r.name')->fetchAll();
         $industries = db()->query('SELECT * FROM industries WHERE is_active = 1 ORDER BY name')->fetchAll();
-        $keywordsStmt = db()->prepare('SELECT k.*, i.name AS industry_name FROM keywords k LEFT JOIN industries i ON i.id = k.industry_id WHERE k.user_id = ? AND k.is_active = 1 ORDER BY k.language_code, k.keyword');
+        $keywordsStmt = db()->prepare('SELECT k.* FROM keywords k WHERE k.user_id = ? AND k.is_active = 1 ORDER BY k.language_code, k.keyword');
         $keywordsStmt->execute([$this->userId()]);
         $keywords = $keywordsStmt->fetchAll();
         return $this->view('Admin/Jobs/View/batch', [
@@ -993,9 +1004,8 @@ final class JobController extends Controller
             return null;
         }
         $placeholders = implode(',', array_fill(0, count($keywordIds), '?'));
-        $stmt = db()->prepare("SELECT k.*, i.name AS industry_name
+        $stmt = db()->prepare("SELECT k.*
             FROM keywords k
-            LEFT JOIN industries i ON i.id = k.industry_id
             WHERE k.id IN ({$placeholders}) AND k.user_id = ? AND k.is_active = 1
             ORDER BY k.language_code, k.keyword");
         $params = $keywordIds;
@@ -1058,8 +1068,7 @@ final class JobController extends Controller
                 'country_iso2' => $country['iso2'] ?? '',
                 'region_id' => $activeRegion ? (int) $activeRegion['id'] : null,
                 'region_name' => $regionName,
-                'industry_id' => $row['industry_id'] ? (int) $row['industry_id'] : null,
-                'industry_name' => $row['industry_name'] ?? '未分类',
+                'industry_id' => null,
                 'latitude' => (float) $lat,
                 'longitude' => (float) $lng,
                 'zoom' => (int) ($activeRegion['default_zoom'] ?? $country['default_zoom'] ?? $config['zoom']),
@@ -1116,11 +1125,10 @@ final class JobController extends Controller
     private function findJob(string $id): ?array
     {
         $stmt = db()->prepare('SELECT j.*, c.iso2, c.name_en AS country_name, c.name_local AS country_local,
-                r.name AS region_name, i.name AS industry_name, k.keyword AS keyword_label, b.name AS batch_name, b.queue_mode AS batch_queue_mode, b.queue_paused AS batch_queue_paused
+                r.name AS region_name, k.keyword AS keyword_label, b.name AS batch_name, b.queue_mode AS batch_queue_mode, b.queue_paused AS batch_queue_paused
             FROM scrape_jobs j
             LEFT JOIN countries c ON c.id = j.country_id
             LEFT JOIN regions r ON r.id = j.region_id
-            LEFT JOIN industries i ON i.id = j.industry_id
             LEFT JOIN keywords k ON k.id = j.keyword_id
             LEFT JOIN scrape_batches b ON b.id = j.batch_id AND b.user_id = j.user_id
             WHERE j.id = ? AND j.user_id = ?');

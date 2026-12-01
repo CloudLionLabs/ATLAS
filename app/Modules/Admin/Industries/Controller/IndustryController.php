@@ -37,7 +37,7 @@ final class IndustryController extends Controller
             $editing = $s->fetch() ?: null;
         }
         return $this->view('Admin/Industries/View/index', [
-            'pageTitle' => 'B2B 行业',
+            'pageTitle' => '关键词分类',
             'active' => 'industries',
             'industries' => $rows,
             'tree' => $tree,

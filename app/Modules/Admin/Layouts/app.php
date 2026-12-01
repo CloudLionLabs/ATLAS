@@ -11,7 +11,7 @@ $userInitial = mb_substr((string) ($currentUser['display_name'] ?? '管'), 0, 1)
 try {
     $navCounts['jobs_active'] = (int) db()->query("SELECT COUNT(*) FROM scrape_jobs WHERE user_id = {$uid} AND status IN ('running','submitting','submitted','queued')")->fetchColumn();
     $navCounts['businesses'] = (int) db()->query("SELECT COUNT(*) FROM businesses WHERE user_id = {$uid}")->fetchColumn();
-    $navCounts['quality'] = (int) db()->query("SELECT COUNT(*) FROM businesses WHERE user_id = {$uid} AND (phone IS NULL OR phone = '' OR website IS NULL OR website = '' OR industry_id IS NULL)")->fetchColumn();
+    $navCounts['quality'] = (int) db()->query("SELECT COUNT(*) FROM businesses WHERE user_id = {$uid} AND (phone IS NULL OR phone = '' OR website IS NULL OR website = '')")->fetchColumn();
 } catch (Throwable) {
     // Keep the shell renderable even if database initialization fails.
 }
@@ -28,7 +28,6 @@ $nav = [
     ]],
     ['section' => '配置网络', 'items' => [
         ['id' => 'countries', 'label' => '国家与地区', 'en' => 'Countries', 'href' => '/countries', 'icon' => 'globe'],
-        ['id' => 'industries', 'label' => 'B2B 行业', 'en' => '行业分类', 'href' => '/industries', 'icon' => 'layers'],
         ['id' => 'keywords', 'label' => 'B2B 关键词', 'en' => '关键词', 'href' => '/keywords', 'icon' => 'key'],
         ...($isAdminUser ? [
             ['id' => 'settings', 'label' => '个人设置', 'en' => '偏好设置', 'href' => '/settings', 'icon' => 'settings'],
@@ -44,7 +43,6 @@ $sections = [
     'quality' => '数据质量',
     'exports' => '导出流程',
     'countries' => '覆盖网络',
-    'industries' => '分类体系',
     'keywords' => '搜索词库',
     'settings' => '系统配置',
     'account' => '账号设置',
@@ -61,7 +59,6 @@ $commandItems = [
     ['label' => '数据质量审查', 'hint' => '质量审查', 'href' => '/data-quality', 'icon' => 'shield'],
     ['label' => '导出中心', 'hint' => 'CSV / XLSX', 'href' => '/exports', 'icon' => 'download'],
     ['label' => '国家与地区', 'hint' => '覆盖范围', 'href' => '/countries', 'icon' => 'globe'],
-    ['label' => 'B2B 行业分类', 'hint' => '外贸品类', 'href' => '/industries', 'icon' => 'layers'],
     ['label' => 'B2B 关键词库', 'hint' => '采购搜索词', 'href' => '/keywords', 'icon' => 'key'],
     ...($isAdminUser ? [
         ['label' => '系统设置 / 采集引擎连接', 'hint' => '系统设置', 'href' => '/settings', 'icon' => 'settings'],

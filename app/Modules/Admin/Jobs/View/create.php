@@ -261,7 +261,7 @@ $languages = [
                 <div class="md:col-span-2">
                     <label class="label" for="task_name">任务名称</label>
                     <input type="text" name="task_name" id="task_name" value="<?= e($defaults['task_name']) ?>" maxlength="200" class="input" placeholder="例如：B2B 采购商 — 11月22日">
-                    <p class="field-hint">建议包含市场、行业与日期，方便在任务列表中定位。</p>
+                    <p class="field-hint">建议包含市场、关键词与日期，方便在任务列表中定位。</p>
                 </div>
                 <div class="md:col-span-2">
                     <label class="label" for="keyword_text">搜索关键词</label>
@@ -270,7 +270,7 @@ $languages = [
                         <select id="keyword_picker" class="select">
                             <option value="">选择预设关键词…</option>
                             <?php foreach ($keywords as $kw): ?>
-                                <option value="<?= (int) $kw['id'] ?>" data-keyword="<?= e($kw['keyword']) ?>" data-industry="<?= (int) $kw['industry_id'] ?>" data-lang="<?= e($kw['language_code']) ?>"><?= e($kw['keyword']) ?></option>
+                                <option value="<?= (int) $kw['id'] ?>" data-keyword="<?= e($kw['keyword']) ?>" data-lang="<?= e($kw['language_code']) ?>"><?= e($kw['keyword']) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -282,15 +282,6 @@ $languages = [
                     <select name="language_code" id="language_code" class="select">
                         <?php foreach ($languages as $code => $name): ?>
                             <option value="<?= e($code) ?>" <?= $defaults['language_code'] === $code ? 'selected' : '' ?>><?= e($name) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div>
-                    <label class="label" for="industry_id">行业分类</label>
-                    <select name="industry_id" id="industry_id" class="select">
-                        <option value="">未分类</option>
-                        <?php foreach ($industries as $industry): ?>
-                            <option value="<?= (int) $industry['id'] ?>" <?= (int) ($defaults['industry_id'] ?? 0) === (int) $industry['id'] ? 'selected' : '' ?>><?= e(industry_name_display((int) $industry['id'], $industry['name'])) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -436,7 +427,6 @@ document.addEventListener('DOMContentLoaded', function () {
         keywordText: document.getElementById('keyword_text'),
         keywordId: document.getElementById('keyword_id'),
         keywordPicker: document.getElementById('keyword_picker'),
-        industry: document.getElementById('industry_id'),
         language: document.getElementById('language_code'),
         taskName: document.getElementById('task_name'),
         maxTime: document.getElementById('max_time'),
@@ -923,7 +913,19 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Keyword picker.
+    // Keyword picker: preset keywords are filtered by the selected language.
+    function filterKeywordsByLanguage() {
+        if (!fields.keywordPicker) return;
+        const lang = fields.language ? fields.language.value : '';
+        for (const opt of Array.from(fields.keywordPicker.options)) {
+            if (!opt.value) continue;
+            const match = !lang || !opt.dataset.lang || opt.dataset.lang === lang;
+            opt.hidden = !match;
+            opt.disabled = !match;
+        }
+        const selected = fields.keywordPicker.selectedOptions[0];
+        if (selected && selected.disabled) fields.keywordPicker.value = '';
+    }
     if (fields.keywordPicker) {
         fields.keywordPicker.addEventListener('change', function () {
             const opt = this.options[this.selectedIndex];
@@ -935,16 +937,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 const today = (now.getMonth() + 1) + '月' + now.getDate() + '日';
                 fields.taskName.value = (opt.dataset.keyword || '').slice(0, 60) + ' — ' + today;
             }
-            if (opt.dataset.industry) fields.industry.value = opt.dataset.industry;
-            if (opt.dataset.lang) { fields.language.value = opt.dataset.lang; updatePreview(); }
+            if (opt.dataset.lang) { fields.language.value = opt.dataset.lang; filterKeywordsByLanguage(); updatePreview(); }
             // Preset keywords are universal across countries: picking one must
             // not change the selected country, city node or map target.
         });
+        filterKeywordsByLanguage();
     }
     if (fields.keywordText) fields.keywordText.addEventListener('input', function () { if (fields.keywordId) fields.keywordId.value = ''; });
     let autoTaskName = /^(B2B 采购商|伦敦水管工)/.test((fields.taskName && fields.taskName.value) || '');
     if (fields.taskName) fields.taskName.addEventListener('input', function () { autoTaskName = false; });
-    if (fields.language) fields.language.addEventListener('change', updatePreview);
+    if (fields.language) fields.language.addEventListener('change', function () { filterKeywordsByLanguage(); updatePreview(); });
     if (fields.maxTime) fields.maxTime.addEventListener('input', updatePreview);
 
     // Layer + fullscreen + geolocate + reset.

@@ -12,7 +12,8 @@ final class BusinessController extends Controller
     {
         $q = trim((string) ($_GET['q'] ?? ''));
         $countryId = (int) ($_GET['country'] ?? 0);
-        $industryId = (int) ($_GET['industry'] ?? 0);
+        $keywordFilter = trim((string) ($_GET['keyword'] ?? ''));
+        $jobId = trim((string) ($_GET['job'] ?? ''));
         $hasPhone = (string) ($_GET['has_phone'] ?? '');
         $hasWebsite = (string) ($_GET['has_website'] ?? '');
         $hasEmail = (string) ($_GET['has_email'] ?? '');
@@ -37,7 +38,7 @@ final class BusinessController extends Controller
             }
         }
         if ($countryId) { $where[] = 'b.country_id = ?'; $params[] = $countryId; }
-        if ($industryId) { $where[] = 'b.industry_id = ?'; $params[] = $industryId; }
+        if ($jobId !== '') { $where[] = 'EXISTS (SELECT 1 FROM business_sources bs_filter WHERE bs_filter.business_id = b.id AND bs_filter.job_id = ?)'; $params[] = $jobId; }
         if ($hasPhone === '1') $where[] = "b.phone IS NOT NULL AND b.phone <> ''";
         if ($hasPhone === '0') $where[] = "(b.phone IS NULL OR b.phone = '')";
         if ($hasWebsite === '1') $where[] = "b.website IS NOT NULL AND b.website <> ''";
@@ -46,6 +47,10 @@ final class BusinessController extends Controller
         if ($hasEmail === '0') $where[] = "b.email_status <> 'found' AND NOT EXISTS (SELECT 1 FROM business_contacts bc WHERE bc.business_id = b.id AND bc.contact_type = 'email')";
         if ($ratingMin !== '' && is_numeric($ratingMin)) { $where[] = 'b.rating >= ?'; $params[] = (float) $ratingMin; }
         if ($completenessMin > 0) { $where[] = 'b.completeness_score >= ?'; $params[] = $completenessMin; }
+        // 关键词下拉只展示当前结果实际用到的搜索词：统计时排除关键词条件本身，其余筛选全部生效。
+        $facetWhere = $where;
+        $facetParams = $params;
+        if ($keywordFilter !== '') { $where[] = 'b.search_keyword = ?'; $params[] = $keywordFilter; }
 
         $orderMap = [
             'newest' => 'b.created_at DESC',
@@ -62,13 +67,12 @@ final class BusinessController extends Controller
         $total = (int) $countStmt->fetchColumn();
         $pages = max(1, (int) ceil($total / $perPage));
 
-        $sql = "SELECT b.*, c.iso2, c.name_en AS country_name, r.name AS region_name, i.name AS industry_name,
+        $sql = "SELECT b.*, c.iso2, c.name_en AS country_name, r.name AS region_name,
                     (SELECT COUNT(*) FROM business_contacts bc WHERE bc.business_id = b.id AND bc.contact_type = 'email') AS email_count,
                     (SELECT COUNT(*) FROM business_sources bs WHERE bs.business_id = b.id) AS source_count
                 FROM businesses b
                 LEFT JOIN countries c ON c.id = b.country_id
                 LEFT JOIN regions r ON r.id = b.region_id
-                LEFT JOIN industries i ON i.id = b.industry_id
                 {$whereSql}
                 ORDER BY {$order}
                 LIMIT ? OFFSET ?";
@@ -83,7 +87,21 @@ final class BusinessController extends Controller
         $businesses = $stmt->fetchAll();
 
         $countries = db()->query('SELECT id, iso2, name_en FROM countries ORDER BY name_en')->fetchAll();
-        $industries = db()->query('SELECT id, name FROM industries WHERE is_active = 1 ORDER BY name')->fetchAll();
+        // 关键词筛选项：只统计当前筛选结果里商家实际带出的 search_keyword，不列关键词库全集。
+        $facetSql = 'WHERE ' . implode(' AND ', $facetWhere) . " AND b.search_keyword IS NOT NULL AND b.search_keyword <> ''";
+        $keywordOptionsStmt = db()->prepare("SELECT b.search_keyword AS keyword, COUNT(*) AS cnt
+                FROM businesses b
+                {$facetSql}
+                GROUP BY b.search_keyword
+                ORDER BY b.search_keyword");
+        $keywordOptionsStmt->execute($facetParams);
+        $keywordOptions = $keywordOptionsStmt->fetchAll();
+        if ($keywordFilter !== '' && !array_filter($keywordOptions, static fn(array $row): bool => $row['keyword'] === $keywordFilter)) {
+            array_unshift($keywordOptions, ['keyword' => $keywordFilter, 'cnt' => 0]);
+        }
+        $jobs = db()->prepare('SELECT id, task_name, created_at, status FROM scrape_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT 300');
+        $jobs->execute([$uid]);
+        $jobs = $jobs->fetchAll();
         $summaryStmt = db()->prepare("SELECT COUNT(*) total,
             SUM(CASE WHEN email_status = 'found' THEN 1 ELSE 0 END) with_email,
             SUM(CASE WHEN latitude IS NOT NULL THEN 1 ELSE 0 END) with_coords,
@@ -96,8 +114,9 @@ final class BusinessController extends Controller
             'active' => 'businesses',
             'businesses' => $businesses,
             'countries' => $countries,
-            'industries' => $industries,
-            'filters' => compact('q', 'countryId', 'industryId', 'hasPhone', 'hasWebsite', 'hasEmail', 'ratingMin', 'completenessMin', 'sort', 'page'),
+            'keywordOptions' => $keywordOptions,
+            'jobs' => $jobs,
+            'filters' => compact('q', 'countryId', 'keywordFilter', 'jobId', 'hasPhone', 'hasWebsite', 'hasEmail', 'ratingMin', 'completenessMin', 'sort', 'page'),
             'page' => $page,
             'total' => $total,
             'pages' => $pages,
@@ -109,11 +128,10 @@ final class BusinessController extends Controller
     public function show(array $params): string
     {
         $stmt = db()->prepare('SELECT b.*, c.iso2, c.name_en AS country_name, c.name_local AS country_local,
-                r.name AS region_name, i.name AS industry_name
+                r.name AS region_name
             FROM businesses b
             LEFT JOIN countries c ON c.id = b.country_id
             LEFT JOIN regions r ON r.id = b.region_id
-            LEFT JOIN industries i ON i.id = b.industry_id
             WHERE b.id = ? AND b.user_id = ?');
         $stmt->execute([(int) $params['id'], $this->userId()]);
         $business = $stmt->fetch();
@@ -144,7 +162,6 @@ final class BusinessController extends Controller
         $raw->execute([$business['id']]);
         $rawRecord = $raw->fetch() ?: null;
         $countries = db()->query('SELECT id, iso2, name_en FROM countries ORDER BY name_en')->fetchAll();
-        $industries = db()->query('SELECT id, name FROM industries WHERE is_active = 1 ORDER BY name')->fetchAll();
         $regions = db()->query('SELECT id, name, country_id FROM regions ORDER BY name')->fetchAll();
 
         return $this->view('Admin/Businesses/View/show', [
@@ -156,7 +173,6 @@ final class BusinessController extends Controller
             'candidates' => $candidateRows,
             'rawRecord' => $rawRecord,
             'countries' => $countries,
-            'industries' => $industries,
             'regions' => $regions,
             'mapConfig' => config('map'),
             'useMap' => true,
@@ -243,7 +259,7 @@ final class BusinessController extends Controller
 
         $name = trim((string) $this->input('business_name'));
         if ($name === '') { $this->flashError('商家名称不能为空。'); $this->redirect('/businesses/' . $id); }
-        $update = db()->prepare('UPDATE businesses SET business_name = ?, normalized_name = ?, industry_id = ?, country_id = ?, region_id = ?, city = ?, state_region = ?, postal_code = ?, address = ?, phone = ?, normalized_phone = ?, website = ?, website_domain = ?, description = ?, email_status = ?, latitude = ?, longitude = ?, updated_at = ? WHERE id = ? AND user_id = ?');
+        $update = db()->prepare('UPDATE businesses SET business_name = ?, normalized_name = ?, country_id = ?, region_id = ?, city = ?, state_region = ?, postal_code = ?, address = ?, phone = ?, normalized_phone = ?, website = ?, website_domain = ?, description = ?, email_status = ?, latitude = ?, longitude = ?, updated_at = ? WHERE id = ? AND user_id = ?');
         $website = trim((string) $this->input('website')) ?: null;
         $domain = $website ? parse_url(str_starts_with($website, 'http') ? $website : 'https://' . $website, PHP_URL_HOST) : null;
         $phone = trim((string) $this->input('phone')) ?: null;
@@ -253,7 +269,6 @@ final class BusinessController extends Controller
         $update->execute([
             $name,
             mb_strtolower(trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $name) ?? $name)),
-            $this->integer('industry_id') ?: null,
             $this->integer('country_id') ?: null,
             $this->integer('region_id') ?: null,
             $this->input('city') ?: null,

@@ -21,7 +21,7 @@ $rawArr = $rawRecord ? json_decode($rawRecord['raw_json'], true) : null;
                 <p class="mt-2 flex flex-wrap items-center gap-2 text-[15px] text-slate-500">
                     <span class="flex items-center gap-1.5"><?= flag_emoji($business['iso2'] ?? '') ?> <?= e($business['city'] ? place_name_cn($business['city']) : '—') ?><?= $business['region_name'] ? ', ' . e(place_name_cn($business['region_name'])) : '' ?></span>
                     <span class="text-slate-700">·</span>
-                    <span><?= e(industry_name_display($business['industry_id'] ? (int) $business['industry_id'] : null, $business['industry_name'] ?? null)) ?></span>
+                    <span>关键词：<?= e($business['search_keyword'] ?: '—') ?></span>
                     <span class="text-slate-700">·</span>
                     <span class="font-mono text-[13px]"><?= e(country_name_cn($business['iso2'] ?? '', $business['country_name'] ?? '—')) ?></span>
                 </p>
@@ -95,7 +95,6 @@ $rawArr = $rawRecord ? json_decode($rawRecord['raw_json'], true) : null;
                     <?= csrf_field() ?>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div><label class="label">商家名称</label><input name="business_name" value="<?= e($business['business_name']) ?>" class="input" required></div>
-                        <div><label class="label">行业</label><select name="industry_id" class="select"><option value="">未分类</option><?php foreach ($industries as $i): ?><option value="<?= (int) $i['id'] ?>" <?= (int) $business['industry_id'] === (int) $i['id'] ? 'selected' : '' ?>><?= e(industry_name_display((int) $i['id'], $i['name'])) ?></option><?php endforeach; ?></select></div>
                         <div><label class="label">国家</label><select name="country_id" class="select"><option value="">—</option><?php foreach ($countries as $c): ?><option value="<?= (int) $c['id'] ?>" <?= (int) $business['country_id'] === (int) $c['id'] ? 'selected' : '' ?>><?= e(country_name_cn($c['iso2'], $c['name_en'])) ?></option><?php endforeach; ?></select></div>
                         <div><label class="label">城市节点</label><select name="region_id" class="select"><option value="">—</option><?php foreach ($regions as $r): ?><option value="<?= (int) $r['id'] ?>" <?= (int) $business['region_id'] === (int) $r['id'] ? 'selected' : '' ?>><?= e($r['name']) ?></option><?php endforeach; ?></select></div>
                         <div><label class="label">城市</label><input name="city" value="<?= e($business['city'] ?? '') ?>" class="input"></div>

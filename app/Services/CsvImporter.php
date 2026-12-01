@@ -226,13 +226,17 @@ final class CsvImporter
         if ($reviewCount !== null && $reviewCount < 0) $reviewCount = null;
 
         $emails = $this->parseEmails($row['emails'] ?? null);
+        // 分类已移除：新导入商家不再写行业；保留旧任务的行业值以兼容历史数据。
         $industryId = !empty($job['industry_id']) ? (int) $job['industry_id'] : null;
+        // 记录“这个商家是用什么关键词搜出来的”，关键词改名/删除后仍保留快照。
+        $searchKeyword = trim((string) ($job['keyword_text'] ?? ''));
         $name = trim((string) ($row['title'] ?? 'Unnamed business'));
 
         $clean = [
             'business_name' => $name,
             'normalized_name' => $this->normalizeName($name),
             'industry_id' => $industryId,
+            'search_keyword' => $searchKeyword !== '' ? mb_substr($searchKeyword, 0, 255) : null,
             'country_id' => $country ? (int) $country['id'] : null,
             'region_id' => null,
             'country_code' => $countryCode ?: null,
@@ -309,7 +313,7 @@ final class CsvImporter
     private function insertBusiness(array $b): int
     {
         $cols = [
-            'user_id', 'business_name', 'normalized_name', 'industry_id', 'country_id', 'region_id',
+            'user_id', 'business_name', 'normalized_name', 'industry_id', 'search_keyword', 'country_id', 'region_id',
             'country_code', 'city', 'state_region', 'postal_code', 'address', 'phone',
             'normalized_phone', 'website', 'website_domain', 'description', 'email_status', 'google_data_id',
             'google_cid', 'google_place_id', 'plus_code', 'latitude', 'longitude', 'rating',
@@ -331,7 +335,7 @@ final class CsvImporter
     private function mergeBusiness(array $existing, array $clean): void
     {
         $fillable = [
-            'industry_id', 'country_id', 'region_id', 'country_code', 'city', 'state_region',
+            'industry_id', 'search_keyword', 'country_id', 'region_id', 'country_code', 'city', 'state_region',
             'postal_code', 'address', 'phone', 'normalized_phone', 'website', 'website_domain', 'description',
             'google_cid', 'google_place_id', 'plus_code', 'latitude', 'longitude', 'rating',
             'review_count', 'business_status', 'timezone',

@@ -61,11 +61,10 @@ final class StatsService
         }
 
         $recentJobs = $pdo->prepare("
-            SELECT j.*, c.iso2, c.name_en AS country_name, r.name AS region_name, i.name AS industry_name
+            SELECT j.*, c.iso2, c.name_en AS country_name, r.name AS region_name
             FROM scrape_jobs j
             LEFT JOIN countries c ON c.id = j.country_id
             LEFT JOIN regions r ON r.id = j.region_id
-            LEFT JOIN industries i ON i.id = j.industry_id
             WHERE j.user_id = ?
             ORDER BY j.created_at DESC
             LIMIT 5
@@ -85,10 +84,9 @@ final class StatsService
         $stats['recent_imports'] = $recentImports->fetchAll();
 
         $recentBusinesses = $pdo->prepare("
-            SELECT b.*, c.iso2, i.name AS industry_name
+            SELECT b.*, c.iso2
             FROM businesses b
             LEFT JOIN countries c ON c.id = b.country_id
-            LEFT JOIN industries i ON i.id = b.industry_id
             WHERE b.user_id = ?
             ORDER BY b.created_at DESC
             LIMIT 5
@@ -101,7 +99,6 @@ final class StatsService
             'missing_phone' => $single("SELECT COUNT(*) FROM businesses WHERE user_id = ? AND (phone IS NULL OR phone = '')", [$uid]),
             'missing_website' => $single("SELECT COUNT(*) FROM businesses WHERE user_id = ? AND (website IS NULL OR website = '')", [$uid]),
             'missing_email' => $single("SELECT COUNT(*) FROM businesses WHERE user_id = ? AND email_status <> 'found'", [$uid]),
-            'missing_industry' => $single('SELECT COUNT(*) FROM businesses WHERE user_id = ? AND industry_id IS NULL', [$uid]),
             'missing_coords' => $single('SELECT COUNT(*) FROM businesses WHERE user_id = ? AND (latitude IS NULL OR longitude IS NULL)', [$uid]),
             'duplicate_candidates' => $single("SELECT COUNT(*) FROM (SELECT normalized_phone FROM businesses WHERE user_id = ? AND normalized_phone IS NOT NULL GROUP BY normalized_phone HAVING COUNT(*) > 1) AS dup", [$uid]),
         ];
@@ -136,7 +133,6 @@ final class StatsService
             'missing_phone' => $one("SELECT COUNT(*) FROM businesses WHERE user_id = ? AND (phone IS NULL OR phone = '')", [$uid]),
             'missing_website' => $one("SELECT COUNT(*) FROM businesses WHERE user_id = ? AND (website IS NULL OR website = '')", [$uid]),
             'missing_email' => $one("SELECT COUNT(*) FROM businesses WHERE user_id = ? AND email_status <> 'found'", [$uid]),
-            'missing_industry' => $one('SELECT COUNT(*) FROM businesses WHERE user_id = ? AND industry_id IS NULL', [$uid]),
             'missing_address' => $one("SELECT COUNT(*) FROM businesses WHERE user_id = ? AND (address IS NULL OR address = '')", [$uid]),
             'bad_coords' => $one('SELECT COUNT(*) FROM businesses WHERE user_id = ? AND (latitude NOT BETWEEN -90 AND 90 OR longitude NOT BETWEEN -180 AND 180)', [$uid]),
             'duplicate_phone' => $one("SELECT COUNT(*) FROM (SELECT normalized_phone FROM businesses WHERE user_id = ? AND normalized_phone IS NOT NULL GROUP BY normalized_phone HAVING COUNT(*) > 1) AS dup", [$uid]),

@@ -45,22 +45,15 @@ try {
     // Deactivate the original local-services taxonomy. Records and history remain.
     $placeholders = implode(',', array_fill(0, count($legacyCodes), '?'));
     $pdo->prepare("UPDATE industries SET is_active = 0, updated_at = ? WHERE code IN ({$placeholders})")->execute([now_utc(), ...$legacyCodes]);
-    $pdo->prepare("UPDATE keywords SET is_active = 0 WHERE industry_id IN (SELECT id FROM industries WHERE code IN ({$placeholders}))")->execute($legacyCodes);
-
-    $industryMap = [];
-    foreach ($pdo->query('SELECT id, code FROM industries') as $row) {
-        $industryMap[$row['code']] = (int) $row['id'];
-    }
     $keywordCount = 0;
     // Keywords are country-agnostic now; ISO2 from the taxonomy is ignored.
-    $exists = $pdo->prepare('SELECT COUNT(*) FROM keywords WHERE user_id = ? AND lower(keyword) = lower(?) AND COALESCE(industry_id,0) = ? AND language_code = ?');
-    $keywordInsert = $pdo->prepare('INSERT INTO keywords (user_id, industry_id, language_code, keyword, notes, is_active, created_at) VALUES (?,?,?,?,?,1,?)');
+    $exists = $pdo->prepare('SELECT COUNT(*) FROM keywords WHERE user_id = ? AND lower(keyword) = lower(?) AND language_code = ?');
+    $keywordInsert = $pdo->prepare('INSERT INTO keywords (user_id, language_code, keyword, notes, is_active, created_at) VALUES (?,?,?,?,1,?)');
     foreach ($taxonomy['keywords'] as $row) {
-        [$industryCode, , $lang, $keyword, $notes] = $row;
-        if (!isset($industryMap[$industryCode])) continue;
-        $exists->execute([$adminId, $keyword, $industryMap[$industryCode], $lang]);
+        [, , $lang, $keyword, $notes] = $row;
+        $exists->execute([$adminId, $keyword, $lang]);
         if ((int) $exists->fetchColumn() > 0) continue;
-        $keywordInsert->execute([$adminId, $industryMap[$industryCode], $lang, $keyword, $notes, now_utc()]);
+        $keywordInsert->execute([$adminId, $lang, $keyword, $notes, now_utc()]);
         $keywordCount++;
     }
 

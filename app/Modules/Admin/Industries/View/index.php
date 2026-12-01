@@ -64,7 +64,7 @@ $renderTree = function (array $nodes, int $depth = 0) use (&$renderTree): void {
         <section class="panel reveal reveal-delay-2">
             <details <?= $editing ? 'open' : '' ?>>
                 <summary class="flex cursor-pointer list-none items-center justify-between px-5 py-4">
-                    <span><span class="eyebrow mb-1 block"><?= $editing ? '编辑 B2B 行业' : '新增 B2B 行业' ?></span><span class="panel-title text-[15px]"><?= icon($editing ? 'settings' : 'plus', 'h-4 w-4 text-signal') ?> <?= $editing ? '编辑 B2B 行业节点' : '添加 B2B 行业' ?></span></span>
+                    <span><span class="eyebrow mb-1 block"><?= $editing ? '编辑关键词分类' : '新增关键词分类' ?></span><span class="panel-title text-[15px]"><?= icon($editing ? 'settings' : 'plus', 'h-4 w-4 text-signal') ?> <?= $editing ? '编辑关键词分类' : '添加关键词分类' ?></span></span>
                     <span class="font-mono text-[11px] uppercase tracking-wider text-slate-600">展开 +</span>
                 </summary>
                 <form method="post" action="<?= $editing ? '/industries/' . (int) $editing['id'] : '/industries' ?>" class="space-y-3 border-t border-white/[0.06] p-5">
@@ -115,8 +115,8 @@ $renderTree = function (array $nodes, int $depth = 0) use (&$renderTree): void {
         <?php else: ?>
         <section class="panel reveal reveal-delay-2 p-5">
             <div class="eyebrow mb-2">只读分类</div>
-            <h2 class="text-[17px] font-semibold text-white">B2B 行业由管理员维护</h2>
-            <p class="mt-2 text-[13px] leading-5 text-slate-500">行业分类是共享基础字典。成员可以用于筛选和创建自己的关键词，但不能新增或修改公共分类。</p>
+            <h2 class="text-[17px] font-semibold text-white">关键词分类由管理员维护</h2>
+            <p class="mt-2 text-[13px] leading-5 text-slate-500">关键词分类是共享基础字典。成员可以用于归类和创建自己的关键词，但不能新增或修改公共分类。</p>
         </section>
         <?php endif; ?>
     </div>

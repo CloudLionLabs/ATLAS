@@ -3,7 +3,6 @@ $cfg = $batchConfig ?? [];
 $selectedIds = array_map('intval', $selected ?? []);
 $countryId = (int) ($cfg['country_id'] ?? 0);
 $regionId = (int) ($cfg['region_id'] ?? 0);
-$industryId = (int) ($cfg['industry_id'] ?? 0);
 ?>
 <section class="reveal mb-7">
     <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
@@ -95,19 +94,17 @@ $industryId = (int) ($cfg['industry_id'] ?? 0);
             <div class="border-b border-white/[0.06] p-3">
                 <div class="relative">
                     <?= icon('search', 'pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600') ?>
-                    <input type="text" id="keyword-filter" class="input !pl-9" placeholder="过滤关键词、分类或语言…">
+                    <input type="text" id="keyword-filter" class="input !pl-9" placeholder="过滤关键词或语言…">
                 </div>
             </div>
             <div class="max-h-[560px] overflow-y-auto p-3">
                 <div class="grid grid-cols-1 gap-1.5" id="keyword-list">
                     <?php foreach ($keywords as $kw): ?>
                         <label class="keyword-row group flex cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 transition hover:border-white/[0.06] hover:bg-white/[0.025]"
-                               data-search="<?= e(mb_strtolower($kw['keyword'] . ' ' . ($kw['industry_name'] ?? '') . ' ' . $kw['language_code'])) ?>"
-                               data-industry="<?= (int) $kw['industry_id'] ?>">
+                               data-search="<?= e(mb_strtolower($kw['keyword'] . ' ' . $kw['language_code'])) ?>">
                             <input type="checkbox" name="keyword_ids[]" value="<?= (int) $kw['id'] ?>" class="keyword-check h-4 w-4 rounded border-white/15 bg-ink-950 text-signal accent-[#20e3bd]" <?= in_array((int) $kw['id'], $selectedIds, true) ? 'checked' : '' ?>>
                             <span class="min-w-0 flex-1">
                                 <span class="block truncate text-[14px] font-medium text-slate-300"><?= e($kw['keyword']) ?></span>
-                                <span class="mt-0.5 flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-slate-600"><?= e(industry_name_display($kw['industry_id'] ? (int) $kw['industry_id'] : null, $kw['industry_name'] ?? null)) ?></span>
                             </span>
                             <span class="font-mono text-[10px] uppercase text-slate-700"><?= e(language_name($kw['language_code'])) ?></span>
                         </label>
@@ -133,14 +130,13 @@ $industryId = (int) ($cfg['industry_id'] ?? 0);
         </div>
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>#</th><th>关键词</th><th>国家 / 城市</th><th>行业分类</th><th>中心点</th><th>语言</th><th>状态</th></tr></thead>
+                <thead><tr><th>#</th><th>关键词</th><th>国家 / 城市</th><th>中心点</th><th>语言</th><th>状态</th></tr></thead>
                 <tbody>
                 <?php foreach ($preview as $i => $p): ?>
                     <tr>
                         <td><span class="font-mono text-[12px] text-slate-600"><?= str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT) ?></span></td>
                         <td><span class="block max-w-[260px] truncate text-[14px] text-slate-300"><?= e($p['keyword']) ?></span></td>
                         <td><span class="flex items-center gap-1.5 whitespace-nowrap text-[13px]"><?= flag_emoji($p['country_iso2'] ?? '') ?> <?= e(place_name_cn($p['region_name'])) ?></span><span class="mt-0.5 block text-[11px] text-slate-600"><?= e($p['country_name']) ?></span></td>
-                        <td><span class="text-[13px] text-slate-400"><?= e(industry_name_display($p['industry_id'] ? (int) $p['industry_id'] : null, $p['industry_name'] ?? null)) ?></span></td>
                         <td><span class="font-mono text-[12px] text-slate-600"><?= e(number_format((float) $p['latitude'], 3)) ?>, <?= e(number_format((float) $p['longitude'], 3)) ?></span></td>
                         <td><span class="tag font-mono"><?= e(language_name($p['language_code'])) ?></span></td>
                         <td><span class="status-badge border-white/10 bg-white/[0.03] text-slate-400"><span class="h-1.5 w-1.5 rounded-full bg-slate-500"></span> 就绪</span></td>
