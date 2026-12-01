@@ -47,33 +47,33 @@ $activeFilters = count($queryBase);
     </div>
 </div>
 
-<section class="panel reveal reveal-delay-2">
+<section class="panel reveal reveal-delay-2" id="business-panel">
     <div class="border-b border-white/[0.06] p-3.5">
-        <form method="get" action="/businesses" class="space-y-2.5">
+        <form method="get" action="/businesses" class="space-y-2.5" data-ajax-filter>
             <div class="flex flex-wrap gap-2">
                 <div class="relative min-w-[240px] flex-1">
                     <?= icon('search', 'pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600') ?>
                     <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="搜索商家名称、地址、官网或电话…" class="input !pl-9">
                 </div>
-                <select name="country" class="select !w-auto min-w-[150px]">
+                <select name="country" class="select !w-auto min-w-[150px]" data-filter-auto onchange="if (this.form.keyword) this.form.keyword.value=''">
                     <option value="">全部国家</option>
                     <?php foreach ($countries as $c): ?>
                         <option value="<?= (int) $c['id'] ?>" <?= (int) $filters['countryId'] === (int) $c['id'] ? 'selected' : '' ?>><?= e(country_name_cn($c['iso2'], $c['name_en'])) ?></option>
                     <?php endforeach; ?>
                 </select>
-                <select name="keyword" class="select !w-auto min-w-[170px]">
+                <select name="keyword" class="select !w-auto min-w-[170px]" data-filter-auto>
                     <option value="">全部搜索关键词</option>
                     <?php foreach ($keywordOptions as $kw): ?>
                         <option value="<?= e($kw['keyword']) ?>" <?= $filters['keywordFilter'] === $kw['keyword'] ? 'selected' : '' ?>><?= e($kw['keyword']) ?>（<?= (int) $kw['cnt'] ?>）</option>
                     <?php endforeach; ?>
                 </select>
-                <select name="job" class="select !w-auto min-w-[200px]">
+                <select name="job" class="select !w-auto min-w-[200px]" data-filter-auto>
                     <option value="">全部采集任务</option>
                     <?php foreach ($jobs as $j): ?>
                         <option value="<?= e($j['id']) ?>" <?= $filters['jobId'] === $j['id'] ? 'selected' : '' ?>><?= e(mb_strimwidth($j['task_name'], 0, 40, '…')) ?> · <?= e(fmt_datetime($j['created_at'])) ?></option>
                     <?php endforeach; ?>
                 </select>
-                <select name="sort" class="select !w-auto min-w-[130px]" data-auto-submit>
+                <select name="sort" class="select !w-auto min-w-[130px]" data-filter-auto>
                     <?php foreach (['newest' => '最新入库', 'completeness' => '完整度最高', 'rating' => '评分最高', 'reviews' => '评论最多', 'name' => '名称 A-Z'] as $key => $label): ?>
                         <option value="<?= e($key) ?>" <?= $filters['sort'] === $key ? 'selected' : '' ?>><?= e($label) ?></option>
                     <?php endforeach; ?>
@@ -81,30 +81,21 @@ $activeFilters = count($queryBase);
                 <button class="btn btn-secondary"><?= icon('filter', 'h-3.5 w-3.5') ?> 应用</button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <div class="flex items-center gap-1.5">
-                    <span class="font-mono text-[11px] uppercase tracking-wider text-slate-600">电话</span>
-                    <div class="segmented">
-                        <?php foreach (['' => '全部', '1' => '有', '0' => '无'] as $v => $label): ?>
-                            <label class="cursor-pointer"><input type="radio" name="has_phone" value="<?= e($v) ?>" class="sr-only" onchange="this.form.submit()" <?= $filters['hasPhone'] === $v ? 'checked' : '' ?>><span class="<?= $filters['hasPhone'] === $v ? 'is-active' : '' ?> inline-block rounded-lg px-2.5 py-1"><?= e($label) ?></span></label>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-                <div class="flex items-center gap-1.5">
-                    <span class="font-mono text-[11px] uppercase tracking-wider text-slate-600">官网</span>
-                    <div class="segmented">
-                        <?php foreach (['' => '全部', '1' => '有', '0' => '无'] as $v => $label): ?>
-                            <label class="cursor-pointer"><input type="radio" name="has_website" value="<?= e($v) ?>" class="sr-only" onchange="this.form.submit()" <?= $filters['hasWebsite'] === $v ? 'checked' : '' ?>><span class="<?= $filters['hasWebsite'] === $v ? 'is-active' : '' ?> inline-block rounded-lg px-2.5 py-1"><?= e($label) ?></span></label>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-                <div class="flex items-center gap-1.5">
-                    <span class="font-mono text-[11px] uppercase tracking-wider text-slate-600">邮箱</span>
-                    <div class="segmented">
-                        <?php foreach (['' => '全部', '1' => '有', '0' => '无'] as $v => $label): ?>
-                            <label class="cursor-pointer"><input type="radio" name="has_email" value="<?= e($v) ?>" class="sr-only" onchange="this.form.submit()" <?= $filters['hasEmail'] === $v ? 'checked' : '' ?>><span class="<?= $filters['hasEmail'] === $v ? 'is-active' : '' ?> inline-block rounded-lg px-2.5 py-1"><?= e($label) ?></span></label>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
+                <select name="has_phone" class="select !w-auto min-w-[120px] !py-1.5 !text-[13px]" data-filter-auto>
+                    <option value="">全部电话</option>
+                    <option value="1" <?= $filters['hasPhone'] === '1' ? 'selected' : '' ?>>有电话</option>
+                    <option value="0" <?= $filters['hasPhone'] === '0' ? 'selected' : '' ?>>无电话</option>
+                </select>
+                <select name="has_website" class="select !w-auto min-w-[120px] !py-1.5 !text-[13px]" data-filter-auto>
+                    <option value="">全部官网</option>
+                    <option value="1" <?= $filters['hasWebsite'] === '1' ? 'selected' : '' ?>>有官网</option>
+                    <option value="0" <?= $filters['hasWebsite'] === '0' ? 'selected' : '' ?>>无官网</option>
+                </select>
+                <select name="has_email" class="select !w-auto min-w-[120px] !py-1.5 !text-[13px]" data-filter-auto>
+                    <option value="">全部邮箱</option>
+                    <option value="1" <?= $filters['hasEmail'] === '1' ? 'selected' : '' ?>>有邮箱</option>
+                    <option value="0" <?= $filters['hasEmail'] === '0' ? 'selected' : '' ?>>无邮箱</option>
+                </select>
                 <select name="rating_min" class="select !w-auto min-w-[120px] !py-1.5 !text-[13px]" onchange="this.form.submit()">
                     <option value="">全部评分</option>
                     <?php foreach ([4.5, 4.0, 3.5, 3.0] as $r): ?>
@@ -194,3 +185,63 @@ $activeFilters = count($queryBase);
         <?php endif; ?>
     <?php endif; ?>
 </section>
+
+<script>
+(function () {
+    const PANEL = '#business-panel';
+    let controller = null;
+
+    function panel() { return document.querySelector(PANEL); }
+    function formUrl(form) {
+        const url = new URL(form.getAttribute('action') || location.pathname, location.origin);
+        url.search = new URLSearchParams(new FormData(form)).toString();
+        return url.href;
+    }
+    function swap(url, push) {
+        if (controller) controller.abort();
+        controller = new AbortController();
+        fetch(url, {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' },
+            signal: controller.signal
+        }).then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.text();
+        }).then(function (html) {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const next = doc.querySelector(PANEL);
+            const current = panel();
+            if (!next || !current) { window.location.href = url; return; }
+            current.replaceWith(next);
+            document.title = doc.title;
+            if (push) history.pushState({ businessFilter: 1 }, '', url);
+        }).catch(function (error) {
+            if (error.name === 'AbortError') return;
+            window.location.href = url;
+        });
+    }
+
+    document.addEventListener('change', function (event) {
+        const el = event.target.closest('[data-filter-auto]');
+        if (!el || !el.form || !el.form.matches('[data-ajax-filter]')) return;
+        swap(formUrl(el.form), true);
+    });
+    document.addEventListener('submit', function (event) {
+        const form = event.target.closest('form[data-ajax-filter]');
+        if (!form) return;
+        event.preventDefault();
+        swap(formUrl(form), true);
+    });
+    document.addEventListener('click', function (event) {
+        const link = event.target.closest('#business-panel a[href]');
+        if (!link) return;
+        const url = new URL(link.href, location.origin);
+        if (url.origin !== location.origin || url.pathname !== '/businesses') return;
+        event.preventDefault();
+        swap(url.href, true);
+    });
+    window.addEventListener('popstate', function () {
+        swap(location.href, false);
+    });
+})();
+</script>

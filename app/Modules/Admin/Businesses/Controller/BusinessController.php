@@ -86,7 +86,14 @@ final class BusinessController extends Controller
         $stmt->execute();
         $businesses = $stmt->fetchAll();
 
-        $countries = db()->query('SELECT id, iso2, name_en FROM countries ORDER BY name_en')->fetchAll();
+        // 国家筛选只列当前账号已有关联商家的国家，避免出现空结果的全球国家全集。
+        $countriesStmt = db()->prepare('SELECT DISTINCT c.id, c.iso2, c.name_en
+            FROM countries c
+            JOIN businesses b ON b.country_id = c.id
+            WHERE b.user_id = ?
+            ORDER BY c.name_en');
+        $countriesStmt->execute([$uid]);
+        $countries = $countriesStmt->fetchAll();
         // 关键词筛选项：只统计当前筛选结果里商家实际带出的 search_keyword，不列关键词库全集。
         $facetSql = 'WHERE ' . implode(' AND ', $facetWhere) . " AND b.search_keyword IS NOT NULL AND b.search_keyword <> ''";
         $keywordOptionsStmt = db()->prepare("SELECT b.search_keyword AS keyword, COUNT(*) AS cnt

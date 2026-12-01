@@ -21,7 +21,6 @@ final class CountryController extends Controller
             array_push($params, "%{$q}%", "%{$q}%", "%{$q}%", "%{$q}%");
         }
         $sql = "SELECT c.*,
-                    (SELECT COUNT(*) FROM regions r WHERE r.country_id = c.id) AS region_count,
                     (SELECT COUNT(*) FROM businesses b WHERE b.country_id = c.id AND b.user_id = ?) AS business_count
                 FROM countries c {$where}
                 ORDER BY c.is_active DESC, c.name_en ASC";
@@ -29,12 +28,12 @@ final class CountryController extends Controller
         $stmt->execute($params);
         $countries = $stmt->fetchAll();
 
-        $regions = [];
-        if ($countryId > 0) {
-            $rs = db()->prepare("SELECT r.*, (SELECT COUNT(*) FROM businesses b WHERE b.region_id = r.id AND b.user_id = ?) AS business_count FROM regions r WHERE r.country_id = ? ORDER BY r.name");
-            $rs->execute([$uid, $countryId]);
-            $regions = $rs->fetchAll();
-        }
+        $geo = new GeoCities();
+        $cityCounts = $geo->countryCounts();
+        $cityQ = trim((string) ($_GET['city_q'] ?? ''));
+        $cityPage = max(1, (int) ($_GET['city_page'] ?? 1));
+        $cityPerPage = 100;
+        $cityResult = ['available' => true, 'cities' => [], 'total' => 0];
         $selected = null;
         foreach ($countries as $c) {
             if ((int) $c['id'] === $countryId) $selected = $c;
@@ -43,6 +42,9 @@ final class CountryController extends Controller
             $s = db()->prepare('SELECT * FROM countries WHERE id = ?');
             $s->execute([$countryId]);
             $selected = $s->fetch() ?: null;
+        }
+        if ($selected) {
+            $cityResult = $geo->countryCities((string) $selected['iso2'], $cityQ, $cityPerPage, ($cityPage - 1) * $cityPerPage);
         }
         $editing = null;
         if (isset($_GET['edit'])) {
@@ -55,12 +57,16 @@ final class CountryController extends Controller
             'pageTitle' => '国家与地区',
             'active' => 'countries',
             'countries' => $countries,
-            'regions' => $regions,
             'selectedCountry' => $selected,
             'selectedCountryId' => $countryId,
             'q' => $q,
             'editing' => $editing,
-            'geoCitiesCount' => (new GeoCities())->count(),
+            'geoCitiesCount' => $geo->count(),
+            'cityCounts' => $cityCounts,
+            'cityResult' => $cityResult,
+            'cityQ' => $cityQ,
+            'cityPage' => $cityPage,
+            'cityPerPage' => $cityPerPage,
         ]);
     }
 

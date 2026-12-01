@@ -63,14 +63,23 @@ idx_keywords_picker recreated.
 - 回填：历史商家从 `business_sources → scrape_jobs.keyword_text` 取最早来源；
 - 迁移脚本：`scripts/add_business_search_keyword.php`（幂等）。本地回填 39 家。
 
-## 四、关键词下拉按语言、任务结果、商家筛选
+## 四、采集页全球城市搜索
+
+- 单任务采集页把原来的「搜索城市输入框 + 城市节点下拉」合并为一个控件：可见的是可输入、可下拉的城市输入框，右侧带展开箭头；`region_id` 改为隐藏字段，只作为表单提交的数据载体；
+- 数据来自 `storage/geo.sqlite` 的 70,143 个城市，中英文名均可搜索；输入经 `/api/cities?q=...&country=...` 返回最多 40 条建议，选中即写入 `region_id=geo:<id>`、经纬度与地址，提交时由 `resolveRegionSelection()` 解析为地区节点；
+- 选择国家后自动加载该国 400 个热门城市，并把前 40 个填入下拉；输入框聚焦但列表为空时再补拉一次，因此「不输入也能点开下拉」；
+- 当前国家搜不到时自动回退为全球搜索；选中其它国家城市会自动切换表单里的国家，并提示已选城市；
+- 反向地理编码、地图点选仍会同步城市输入框；手点地图会清空已选城市，切国家也会清空；
+- 布局重构：地图右侧只保留「位置锁定」读数（识别地址、经纬度、扫描面积、覆盖级别、缩放/半径、定位按钮）；国家、城市、经纬度、半径、缩放、网格覆盖、任务名称、关键词、语言、深度、时长、邮箱全部集中到地图下方一个「位置与任务」面板，桌面端三列排布，成对字段同排；提交预览与最近任务仍在右下栏。
+
+## 五、关键词下拉按语言、任务结果、商家筛选
 
 - `/jobs/create` 预设关键词按当前语言显示，切换语言实时过滤（25 条启用词：英语 17、德语 1）；
 - 任务详情新增「本任务导入的商家」面板，最多 100 条，支持跳转 `/businesses?job={id}`；
 - 商家资料库新增 `keyword`、`job` 两个筛选，可叠加国家、联系方式等条件；
 - 关键词下拉不再列关键词库全集，只列当前结果实际出现的 `search_keyword`（带条数），例如按某任务筛选时只显示该任务用到的关键词；已选关键词即使被其他筛选排除也会保留并显示 0 条，避免下拉状态与 URL 不一致。
 
-## 五、改动文件
+## 六、改动文件
 
 ```
 routes/Admin.php
@@ -100,12 +109,14 @@ app/Modules/Admin/Quality/View/index.php
 app/Modules/Admin/Dashboard/View/index.php
 app/Modules/Admin/Layouts/app.php
 app/Modules/Admin/Users/View/index.php
+resources/css/app.css                        （新增 .keyword-select 紧凑下拉）
+public/assets/app.css                        （Tailwind 重新编译）
 app/Modules/Admin/Settings/Controller/SettingsController.php
 app/Modules/Admin/Settings/View/index.php
 README.md
 ```
 
-## 六、线上同步顺序
+## 七、线上同步顺序
 
 必须**先上传新代码，再跑数据库脚本**：旧代码依赖 `keywords.industry_id`，列删掉后会报错。
 
@@ -125,15 +136,32 @@ php scripts/check_deployment.php
 
 脚本会各自再导出一份 JSON 备份。`remove_keyword_category.php` 会合并线上可能存在的跨分类重复关键词，并把任务引用重指向保留行。
 
-## 七、验证
+## 八、验证
 
 - `php tests/run.php`：54 项全过；
 - `/keywords` 表头仅「关键词 / 语言 / 状态 / 操作」，无分类筛选；新增德语关键词成功（测试数据已删除）；
 - `/industries` 404，导航无分类入口；
 - `/businesses`、`/exports`、`/data-quality`、`/jobs/*` 均 200，无 JS 报错；
-- 商家按任务筛选 20 条、按关键词筛选 20 / 19 条，结果正确。
+- 商家按任务筛选 20 条、按关键词筛选 20 / 19 条，结果正确；
+- 采集页城市：英国下搜 `Penzance`/`Manchester` 均命中并定位；选中后 `region_id` 为 `geo:<id>`，经纬度正确；切国家会清空城市；保存草稿后任务 `region_id`、国家正确（测试任务已删除）；
+- 单一控件可用：可见输入框 + 隐藏 `region_id`；下拉前 40 个热门城市、聚焦补拉、选中回填、地图点选/逆地理回填均已验证；
+- 布局在 1500px 与 390px 宽度下均无横向溢出；桌面端参数区从 967px 压缩到约 914px，城市与搜索合并后不再出现两个输入框，无 JS 报错。
 
-## 八、说明
+## 九、国家与地区改为城市库直读
+
+- 左侧点击国家后，右侧不再显示 `regions` 手工维护的「常用城市」，改为直接读取 `storage/geo.sqlite` 的全球城市库；
+- 城市列表按人口降序、每页 100 条分页，支持在当前国家内按中英文城市名搜索；
+- 页头「城市库」统计为 70,143，左列每个国家的城市数也改为城市库计数，不再显示手工节点数；
+- 删除「添加城市节点」表单和节点编辑入口；国家页只保留国家配置维护；
+- 城市行可直接带坐标进入采集页：`/jobs/create?country=<id>&city=<geo_city_id>`；采集页支持 `city` 参数，选中值写成 `region_id=geo:<id>`，并跳过首次逆地理，避免伦敦被改写成相邻行政区；
+- 商家资料库的国家筛选改为只列当前账号实际有商家的国家（`businesses.country_id` 去重），不再列全部国家；
+- 电话、官网、邮箱三组筛选由分段按钮改为下拉（全部 / 有 / 无），选中即自动提交，和评分、完整度筛选保持一致；
+- 国家、关键词、采集任务下拉改为选中即提交；国家变化时先清空已选关键词，再按新国家重新计算关键词下拉；先选关键词时国家仍保持全部国家，不反过来收窄国家列表；
+- 商家资料库筛选改为 AJAX 局部刷新：只替换筛选面板和结果表，不再整页 reload，选择下拉、点“应用”、清除筛选和分页都不会闪白；地址栏与浏览器前进/后退同步。
+
+涉及文件：`app/Services/GeoCities.php`、`app/Modules/Admin/Countries/Controller/CountryController.php`、`app/Modules/Admin/Countries/View/index.php`、`app/Modules/Admin/Jobs/Controller/JobController.php`、`app/Modules/Admin/Jobs/View/create.php`、`app/Modules/Admin/Businesses/Controller/BusinessController.php`、`README.md`。
+
+## 十、说明
 
 - `industries`、`industry_translations` 表与 `scrape_jobs.industry_id`、`businesses.industry_id` 列未删除，只停止使用，避免破坏历史数据；
 - 本次未提交 git，改动保留在工作区。

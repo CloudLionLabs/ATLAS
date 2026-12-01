@@ -1,15 +1,22 @@
 <?php
 $totalCountries = count($countries);
 $activeCountries = count(array_filter($countries, static fn ($c) => (int) $c['is_active'] === 1));
-$totalRegions = array_sum(array_map(static fn ($c) => (int) $c['region_count'], $countries));
+$totalCities = array_sum($cityCounts ?? []);
 $totalBusinesses = array_sum(array_map(static fn ($c) => (int) $c['business_count'], $countries));
+$selectedCityAll = $selectedCountry ? (int) ($cityCounts[strtoupper((string) $selectedCountry['iso2'])] ?? 0) : 0;
+$selectedCities = $cityResult['cities'] ?? [];
+$cityTotal = (int) ($cityResult['total'] ?? 0);
+$cityPages = max(1, (int) ceil($cityTotal / max(1, (int) $cityPerPage)));
+$cityQueryBase = ['country' => (int) $selectedCountryId];
+if ($q !== '') $cityQueryBase['q'] = $q;
+if (($cityQ ?? '') !== '') $cityQueryBase['city_q'] = $cityQ;
 ?>
 <section class="reveal mb-7">
     <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
         <div>
             <div class="eyebrow-live mb-3"><span class="terminal-dot"></span> 覆盖网络 / 市场注册表</div>
             <h1 class="page-title">国家与<span class="text-signal">地区</span></h1>
-            <p class="page-subtitle">维护 ISO 国家代码、默认搜索语言、电话区号与城市坐标。地区树为全球选点和批量任务提供地理中心。城市节点为常用城市快捷列表；全球城市库已接入 <?= fmt_number($geoCitiesCount ?? 0) ?> 个城市，可在“全球选点”中搜索。</p>
+            <p class="page-subtitle">维护 ISO 国家代码、默认搜索语言与电话区号。右侧城市节点直接读取全球城市库（<?= fmt_number($geoCitiesCount ?? 0) ?> 个城市），按国家筛选、按人口排序，不再手工维护常用城市。</p>
         </div>
         <a href="/jobs/create" class="btn btn-primary"><?= icon('crosshair') ?> 用地图选点</a>
     </div>
@@ -18,7 +25,7 @@ $totalBusinesses = array_sum(array_map(static fn ($c) => (int) $c['business_coun
 <div class="reveal reveal-delay-1 mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
     <div class="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3"><div class="font-mono text-[11px] uppercase tracking-[0.16em] text-slate-600">国家</div><div class="mt-2 font-display text-2xl font-semibold text-white"><?= fmt_number($totalCountries) ?></div></div>
     <div class="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3"><div class="font-mono text-[11px] uppercase tracking-[0.16em] text-slate-600">已启用</div><div class="mt-2 font-display text-2xl font-semibold text-signal"><?= fmt_number($activeCountries) ?></div></div>
-    <div class="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3"><div class="font-mono text-[11px] uppercase tracking-[0.16em] text-slate-600">城市节点</div><div class="mt-2 font-display text-2xl font-semibold text-electric"><?= fmt_number($totalRegions) ?></div></div>
+    <div class="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3"><div class="font-mono text-[11px] uppercase tracking-[0.16em] text-slate-600">城市库</div><div class="mt-2 font-display text-2xl font-semibold text-electric"><?= fmt_number($totalCities) ?></div></div>
     <div class="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3"><div class="font-mono text-[11px] uppercase tracking-[0.16em] text-slate-600">商家</div><div class="mt-2 font-display text-2xl font-semibold text-plasma"><?= fmt_number($totalBusinesses) ?></div></div>
 </div>
 
@@ -40,7 +47,7 @@ $totalBusinesses = array_sum(array_map(static fn ($c) => (int) $c['business_coun
         </div>
         <div class="max-h-[560px] overflow-y-auto">
             <table class="data-table">
-                <thead><tr><th>市场</th><th>语言 / 区号</th><th>城市节点</th><th>商家</th><th>状态</th><th></th></tr></thead>
+                <thead><tr><th>市场</th><th>语言 / 区号</th><th>城市库</th><th>商家</th><th>状态</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($countries as $c): ?>
                     <tr class="<?= $selectedCountryId === (int) $c['id'] ? 'bg-signal/[0.035]' : '' ?>">
@@ -51,7 +58,7 @@ $totalBusinesses = array_sum(array_map(static fn ($c) => (int) $c['business_coun
                             </a>
                         </td>
                         <td><span class="font-mono text-[12px] uppercase text-slate-400"><?= e(language_name($c['default_language'])) ?></span><span class="mt-0.5 block font-mono text-[11px] text-slate-600"><?= e($c['phone_code'] ?: '—') ?></span></td>
-                        <td><span class="font-mono text-[13px] text-slate-400"><?= fmt_number($c['region_count']) ?></span></td>
+                        <td><span class="font-mono text-[13px] text-slate-400"><?= fmt_number($cityCounts[strtoupper((string) $c['iso2'])] ?? 0) ?></span></td>
                         <td><span class="font-mono text-[13px] text-slate-300"><?= fmt_number($c['business_count']) ?></span></td>
                         <td><span class="status-badge <?= (int) $c['is_active'] ? 'border-signal/20 bg-signal/[0.05] text-signal' : 'border-white/10 bg-white/[0.03] text-slate-500' ?>"><span class="h-1.5 w-1.5 rounded-full <?= (int) $c['is_active'] ? 'bg-signal' : 'bg-slate-600' ?>"></span><?= (int) $c['is_active'] ? '已启用' : 'OFF' ?></span></td>
                         <td class="text-right"><?php if (is_admin()): ?><a href="/countries?edit=<?= (int) $c['id'] ?>&country=<?= (int) $c['id'] ?>" class="inline-grid h-7 w-7 place-items-center rounded-md text-slate-600 hover:bg-white/[0.05] hover:text-signal" title="编辑"><?= icon('settings', 'h-3.5 w-3.5') ?></a><?php endif; ?></td>
@@ -74,46 +81,54 @@ $totalBusinesses = array_sum(array_map(static fn ($c) => (int) $c['business_coun
                     <div class="bg-ink-900/90 px-4 py-3"><div class="font-mono text-[10px] uppercase tracking-wider text-slate-600">电话</div><div class="mt-1 font-mono text-[13px] text-slate-300"><?= e($selectedCountry['phone_code'] ?: '—') ?></div></div>
                     <div class="bg-ink-900/90 px-4 py-3"><div class="font-mono text-[10px] uppercase tracking-wider text-slate-600">缩放</div><div class="mt-1 font-mono text-[13px] text-slate-300">Z<?= (int) $selectedCountry['default_zoom'] ?></div></div>
                 </div>
+
                 <div class="border-b border-white/[0.06] px-4 py-3">
-                    <div class="flex items-center justify-between">
-                        <span class="font-mono text-[11px] uppercase tracking-wider text-slate-600">城市节点 / <?= count($regions) ?></span>
-                        <span class="font-mono text-[11px] text-slate-600">经纬度</span>
+                    <form method="get" action="/countries" class="flex gap-2">
+                        <input type="hidden" name="country" value="<?= (int) $selectedCountry['id'] ?>">
+                        <?php if ($q !== ''): ?><input type="hidden" name="q" value="<?= e($q) ?>"><?php endif; ?>
+                        <div class="relative flex-1">
+                            <?= icon('search', 'pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600') ?>
+                            <input type="text" name="city_q" value="<?= e($cityQ ?? '') ?>" class="input !py-2 !pl-9" placeholder="搜索该国家城市（中英文）…">
+                        </div>
+                        <button class="btn btn-secondary btn-sm"><?= icon('filter', 'h-3.5 w-3.5') ?></button>
+                    </form>
+
+                    <div class="mt-3 flex items-center justify-between">
+                        <span class="font-mono text-[11px] uppercase tracking-wider text-slate-600">城市库 / <?= fmt_number($selectedCityAll) ?><?= ($cityQ ?? '') !== '' ? ' · 匹配 ' . fmt_number($cityTotal) : '' ?></span>
+                        <span class="font-mono text-[11px] text-slate-600">按人口排序</span>
                     </div>
-                    <div class="mt-2 max-h-[240px] space-y-1 overflow-y-auto">
-                        <?php if (!$regions): ?><div class="py-4 text-center text-[13px] text-slate-600">暂无城市节点</div><?php endif; ?>
-                        <?php foreach ($regions as $r): ?>
+                    <div class="mt-2 max-h-[420px] overflow-y-auto">
+                        <?php if (!$selectedCities): ?>
+                            <div class="py-5 text-center text-[13px] text-slate-600"><?= ($cityQ ?? '') !== '' ? '没有匹配城市，换个中英文名称再试。' : '该国家在城市库中暂无城市。' ?></div>
+                        <?php endif; ?>
+                        <?php foreach ($selectedCities as $city): ?>
+                            <?php $cityName = $city['name_zh'] !== '' ? $city['name_zh'] : $city['name']; ?>
                             <div class="flex items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 hover:border-white/[0.06] hover:bg-white/[0.02]">
-                                <span class="h-1 w-1 rounded-full <?= (int) $r['is_active'] ? 'bg-signal' : 'bg-slate-600' ?>"></span>
-                                <span class="min-w-0 flex-1 truncate text-[13px] text-slate-300"><?= e(place_name_cn($r['name'])) ?> <span class="font-mono text-[11px] text-slate-600"><?= e(region_type_label($r['region_type'])) ?></span></span>
-                                <span class="font-mono text-[11px] text-slate-600"><?= $r['latitude'] !== null ? e(number_format((float) $r['latitude'], 2) . ', ' . number_format((float) $r['longitude'], 2)) : '—' ?></span>
-                                <a href="/jobs/create?region=<?= (int) $r['id'] ?>" class="text-slate-700 hover:text-signal" title="用此节点创建任务"><?= icon('crosshair', 'h-3 w-3') ?></a>
+                                <span class="h-1 w-1 shrink-0 rounded-full bg-signal/70"></span>
+                                <div class="min-w-0 flex-1">
+                                    <a href="/jobs/create?country=<?= (int) $selectedCountry['id'] ?>&city=<?= (int) $city['id'] ?>" class="block truncate text-[13px] text-slate-300 hover:text-signal" title="<?= e($city['name']) ?>"><?= e($cityName) ?></a>
+                                    <span class="mt-0.5 block truncate font-mono text-[10px] text-slate-600"><?= e($city['admin1_name'] ?: '—') ?><?= $city['population'] > 0 ? ' · 人口 ' . fmt_number($city['population']) : '' ?></span>
+                                </div>
+                                <span class="shrink-0 font-mono text-[10px] text-slate-600"><?= e(number_format($city['latitude'], 2) . ', ' . number_format($city['longitude'], 2)) ?></span>
+                                <a href="/jobs/create?country=<?= (int) $selectedCountry['id'] ?>&city=<?= (int) $city['id'] ?>" class="shrink-0 text-slate-700 hover:text-signal" title="用此城市创建任务"><?= icon('crosshair', 'h-3 w-3') ?></a>
                             </div>
                         <?php endforeach; ?>
                     </div>
+
+                    <?php if ($cityPages > 1): ?>
+                        <div class="mt-3 flex items-center justify-between gap-2">
+                            <?php if ($cityPage > 1): ?>
+                                <a href="/countries?<?= e(http_build_query($cityQueryBase + ['city_page' => $cityPage - 1])) ?>" class="btn btn-ghost btn-sm">上一页</a>
+                            <?php else: ?><span></span><?php endif; ?>
+                            <span class="font-mono text-[11px] text-slate-600"><?= (int) $cityPage ?> / <?= (int) $cityPages ?></span>
+                            <?php if ($cityPage < $cityPages): ?>
+                                <a href="/countries?<?= e(http_build_query($cityQueryBase + ['city_page' => $cityPage + 1])) ?>" class="btn btn-ghost btn-sm">下一页</a>
+                            <?php else: ?><span></span><?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <p class="mt-3 text-[11px] leading-4 text-slate-600">城市节点来自全球城市库，后台不再手动添加。点城市名或准星直接带坐标进入采集页。</p>
                 </div>
-                <?php if (is_admin()): ?>
-                <div class="p-4">
-                    <details>
-                        <summary class="flex cursor-pointer list-none items-center justify-between font-mono text-[11px] uppercase tracking-wider text-signal/80">添加城市节点 <span>+</span></summary>
-                        <form method="post" action="/regions" class="mt-3 space-y-2">
-                            <?= csrf_field() ?>
-                            <input type="hidden" name="country_id" value="<?= (int) $selectedCountry['id'] ?>">
-                            <div class="grid grid-cols-2 gap-2">
-                                <input type="text" name="name" placeholder="城市名称 *" class="input !py-2" required>
-                                <input type="text" name="name_local" placeholder="本地名称" class="input !py-2">
-                                <input type="number" step="any" name="latitude" placeholder="纬度" class="input !py-2 font-mono" required>
-                                <input type="number" step="any" name="longitude" placeholder="经度" class="input !py-2 font-mono" required>
-                            </div>
-                            <div class="flex gap-2">
-                                <select name="region_type" class="select !py-2"><option value="city">city</option><option value="state">state</option><option value="district">district</option><option value="county">county</option></select>
-                                <input type="number" name="default_zoom" value="11" min="1" max="20" class="input !py-2 font-mono" title="默认缩放">
-                                <label class="flex items-center gap-2 px-2 text-[12px] text-slate-500"><input type="checkbox" name="is_active" value="1" checked class="accent-[#20e3bd]"> 启用</label>
-                            </div>
-                            <button class="btn btn-secondary btn-sm w-full"><?= icon('plus', 'h-3.5 w-3.5') ?> 添加节点</button>
-                        </form>
-                    </details>
-                </div>
-                <?php endif; ?>
             </section>
         <?php else: ?>
             <section class="panel reveal reveal-delay-2 p-5">

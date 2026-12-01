@@ -247,6 +247,8 @@ final class JobController extends Controller
         }
         $countryParam = isset($_GET['country']) ? (int) $_GET['country'] : null;
         $regionParam = isset($_GET['region']) ? (int) $_GET['region'] : null;
+        $cityParam = isset($_GET['city']) ? (int) $_GET['city'] : null;
+        $selectedGeoCity = $cityParam ? (new GeoCities())->find($cityParam) : null;
         $selectedKeyword = (int) ($_GET['keyword'] ?? 0);
         $selectedCountry = $countryParam ?? (int) ($defaultCountry['id'] ?? 0);
         $selectedRegion = $regionParam ?? (int) ($defaultRegion['id'] ?? 0);
@@ -272,6 +274,23 @@ final class JobController extends Controller
             $defaults['keyword_text'] = '';
             $defaults['keyword_id'] = null;
             $defaults['language_code'] = 'en';
+        }
+        if ($selectedGeoCity) {
+            // Entering from the country registry: carry the city-library
+            // coordinates instead of falling back to a curated region.
+            $selectedRegion = 0;
+            $defaults['region_id'] = null;
+            $defaults['latitude'] = $selectedGeoCity['latitude'];
+            $defaults['longitude'] = $selectedGeoCity['longitude'];
+            $defaults['zoom'] = 12;
+            $selectedCountry = 0;
+            foreach ($countries as $candidate) {
+                if (strtoupper((string) $candidate['iso2']) === strtoupper($selectedGeoCity['country_code'])) {
+                    $selectedCountry = (int) $candidate['id'];
+                    break;
+                }
+            }
+            $defaults['country_id'] = $selectedCountry ?: null;
         }
         foreach ($keywords as $k) {
             if ((int) $k['id'] === $selectedKeyword) {
@@ -300,7 +319,7 @@ final class JobController extends Controller
         foreach ($countries as $c) {
             if ((int) $c['id'] === $selectedCountry) {
                 $selectedCountryData = $c;
-                if (!$selectedRegion && !$selectedKeyword && $c['center_lat'] !== null) {
+                if (!$selectedRegion && !$selectedKeyword && !$selectedGeoCity && $c['center_lat'] !== null) {
                     $defaults['latitude'] = (float) $c['center_lat'];
                     $defaults['longitude'] = (float) $c['center_lng'];
                     $defaults['zoom'] = (int) $c['default_zoom'];
@@ -322,6 +341,7 @@ final class JobController extends Controller
             'selectedCountryData' => $selectedCountryData,
             'mapConfig' => config('map'),
             'regionsJson' => json_encode(array_map(static fn ($r) => $r + ['name_cn' => place_name_cn($r['name'])], $regions), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'selectedGeoCity' => $selectedGeoCity,
             'countriesJson' => json_encode($countries, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'recentJobs' => $recentJobs,
             'geoCitiesCount' => (new GeoCities())->count(),

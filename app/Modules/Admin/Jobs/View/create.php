@@ -7,6 +7,18 @@ $radius = (int) $defaults['radius'];
 $selectedCountryId = (int) ($defaults['country_id'] ?? 0);
 $selectedRegionId = (int) ($defaults['region_id'] ?? 0);
 $regionOptions = array_values(array_filter($regions, static fn ($r) => (int) $r['country_id'] === $selectedCountryId));
+$selectedRegionLabel = '';
+foreach ($regionOptions as $regionOption) {
+    if ((int) $regionOption['id'] === $selectedRegionId) {
+        $selectedRegionLabel = place_name_cn($regionOption['name']);
+        break;
+    }
+}
+$selectedGeoCity = $selectedGeoCity ?? null;
+if ($selectedGeoCity) {
+    $selectedRegionLabel = ($selectedGeoCity['name_zh'] ?: $selectedGeoCity['name']);
+    if ($selectedGeoCity['admin1_name'] !== '') $selectedRegionLabel .= ' · ' . $selectedGeoCity['admin1_name'];
+}
 $languages = [
     'en' => '英语', 'zh' => '中文', 'ja' => '日语', 'de' => '德语',
     'fr' => '法语', 'es' => '西班牙语', 'pt' => '葡萄牙语', 'it' => '意大利语',
@@ -121,130 +133,61 @@ $languages = [
         </div>
 
         <aside class="xl:col-span-4">
-            <div class="flex h-full flex-col gap-4">
-                <section class="panel scan-panel">
-                    <div class="panel-head">
-                        <div>
-                            <div class="eyebrow mb-1">目标读数</div>
-                            <h2 class="panel-title"><?= icon('map-pin', 'h-4 w-4 text-signal') ?> 位置锁定</h2>
-                        </div>
-                        <span class="map-badge">实时</span>
+            <section class="panel scan-panel flex h-full flex-col">
+                <div class="panel-head">
+                    <div>
+                        <div class="eyebrow mb-1">目标读数</div>
+                        <h2 class="panel-title"><?= icon('map-pin', 'h-4 w-4 text-signal') ?> 位置锁定</h2>
                     </div>
-                    <div class="space-y-4 p-5">
-                        <div class="rounded-xl border border-signal/15 bg-gradient-to-br from-signal/[0.07] to-transparent p-3.5">
-                            <div class="flex items-center justify-between">
-                                <span class="font-mono text-[11px] uppercase tracking-[0.18em] text-signal/70">识别区域</span>
-                                <button type="button" class="font-mono text-[11px] uppercase tracking-wider text-slate-600 hover:text-signal" data-copy-target="address">复制地址</button>
-                            </div>
-                            <div class="mt-2 min-h-[38px] text-[15px] font-medium leading-5 text-slate-200" id="detected-address"><?= e($selectedCountryData ? country_name_cn($selectedCountryData['iso2'], $selectedCountryData['name_en']) : '在地图上点击任意位置，或搜索全球地址') ?></div>
-                            <div class="mt-2 flex flex-wrap gap-1.5">
-                                <span class="tag tag-signal" id="chip-country"><?= e($selectedCountryData ? country_name_cn($selectedCountryData['iso2'], $selectedCountryData['name_en']) : '全球') ?></span>
-                                <span class="tag" id="chip-city"><?= e($selectedCountryData ? country_name_cn($selectedCountryData['iso2'], $selectedCountryData['name_en']) : '全球') ?></span>
-                                <span class="tag" id="chip-postcode">—</span>
-                            </div>
+                    <span class="map-badge">实时</span>
+                </div>
+                <div class="flex flex-1 flex-col gap-4 p-5">
+                    <div class="rounded-xl border border-signal/15 bg-gradient-to-br from-signal/[0.07] to-transparent p-3.5">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono text-[11px] uppercase tracking-[0.18em] text-signal/70">识别区域</span>
+                            <button type="button" class="font-mono text-[11px] uppercase tracking-wider text-slate-600 hover:text-signal" data-copy-target="address">复制地址</button>
                         </div>
-
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="label">纬度</label>
-                                <input type="number" step="any" min="-90" max="90" id="lat_display" value="<?= e($lat) ?>" class="input font-mono !text-[14px]">
-                            </div>
-                            <div>
-                                <label class="label">经度</label>
-                                <input type="number" step="any" min="-180" max="180" id="lng_display" value="<?= e($lng) ?>" class="input font-mono !text-[14px]">
-                            </div>
-                        </div>
-
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="label" for="country_id">国家</label>
-                                <select name="country_id" id="country_id" class="select">
-                                    <option value="">未指定</option>
-                                    <?php foreach ($countries as $c): ?>
-                                        <option value="<?= (int) $c['id'] ?>" data-lat="<?= e($c['center_lat']) ?>" data-lng="<?= e($c['center_lng']) ?>" data-zoom="<?= (int) $c['default_zoom'] ?>" data-iso="<?= e($c['iso2']) ?>" <?= $selectedCountryId === (int) $c['id'] ? 'selected' : '' ?>><?= e(country_name_cn($c['iso2'], $c['name_en'])) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="label" for="region_id">城市节点 <span class="font-normal normal-case tracking-normal text-slate-600">（该国城市）</span></label>
-                                <select name="region_id" id="region_id" class="select">
-                                    <option value="">国家中心点</option>
-                                    <?php foreach ($regionOptions as $r): ?>
-                                        <option value="<?= (int) $r['id'] ?>" data-lat="<?= e($r['latitude']) ?>" data-lng="<?= e($r['longitude']) ?>" data-zoom="<?= (int) $r['default_zoom'] ?>" <?= $selectedRegionId === (int) $r['id'] ? 'selected' : '' ?>><?= e(place_name_cn($r['name'])) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                        </div>
-                        <p class="field-hint" id="region-city-hint">全球城市库共 <?= number_format($geoCitiesCount) ?> 个城市；选择国家后自动加载该国城市。</p>
-
-                        <div class="rounded-xl border border-white/[0.07] bg-ink-950/40 p-3.5">
-                            <div class="flex items-center justify-between">
-                                <span class="label !mb-0" id="radius-title">扫描半径</span>
-                                <span class="font-mono text-[14px] text-signal" id="radius-label"><?= number_format($radius / 1000, 1) ?> 公里</span>
-                            </div>
-                            <input type="range" id="radius_range" min="1000" max="10000" step="500" value="<?= $radius ?>" class="range mt-3">
-                            <div id="radius-presets" class="mt-2.5 flex justify-between font-mono text-[10px] uppercase tracking-wider text-slate-700">
-                                <button type="button" class="hover:text-signal" data-radius="1000">1 公里</button>
-                                <button type="button" class="hover:text-signal" data-radius="5000">5 公里</button>
-                                <button type="button" class="hover:text-signal" data-radius="10000">10 公里</button>
-                            </div>
-                        </div>
-
-                        <div class="rounded-xl border border-white/[0.07] bg-ink-950/40 p-3.5">
-                            <label class="flex cursor-pointer items-center justify-between gap-3">
-                                <span>
-                                    <span class="block text-[14px] font-medium text-slate-200">全市网格覆盖</span>
-                                    <span class="mt-0.5 block text-[12px] leading-5 text-slate-600">把城市覆盖半径拆成多个小任务，避开 Google 单次结果上限</span>
-                                </span>
-                                <span class="switch"><input type="checkbox" name="coverage_grid" id="coverage_grid" value="1"></span>
-                            </label>
-                            <div id="grid-settings" class="mt-3 hidden rounded-lg border border-white/[0.06] bg-white/[0.02] p-3">
-                                <div class="mt-3 flex items-end gap-3">
-                                    <div class="flex-1"><label class="label" for="grid_cell_km">单格半径（公里，最大 10）</label><input type="number" name="grid_cell_km" id="grid_cell_km" value="5" min="1" max="10" step="0.5" class="input !py-2 font-mono"></div>
-                                    <div class="pb-2 font-mono text-[11px] uppercase tracking-wider text-slate-600">去重后预计 <span id="grid-count" class="text-signal">—</span> 个子任务</div>
-                                </div>
-                                <div class="mt-2 flex flex-wrap gap-1.5">
-                                    <button type="button" data-grid-cell="5" class="rounded-md border border-white/[0.06] px-2 py-1 font-mono text-[10px] text-slate-600 hover:border-signal/20 hover:text-signal">5 km</button>
-                                    <button type="button" data-grid-cell="8" class="rounded-md border border-white/[0.06] px-2 py-1 font-mono text-[10px] text-slate-600 hover:border-signal/20 hover:text-signal">8 km</button>
-                                    <button type="button" data-grid-cell="10" class="rounded-md border border-white/[0.06] px-2 py-1 font-mono text-[10px] text-slate-600 hover:border-signal/20 hover:text-signal">10 km</button>
-                                </div>
-                                <p id="grid-boundary-info" class="field-hint">选择城市节点后自动读取行政区面积，并按边界覆盖半径生成网格。未选择城市时使用手动扫描半径。</p>
-                                <p class="field-hint">格子中心自动去重，相邻扫描区域保留重叠以覆盖边界。重叠区域采集到的同一商家会按 Google ID、名称+电话或名称+官网自动合并，不会重复入库。生成后进入等待提交状态；手动提交第一个后，完成一个会自动提交下一个，请保持当前任务页打开。</p>
-                            </div>
-                        </div>
-
-                        <div class="rounded-xl border border-white/[0.07] bg-ink-950/40 p-3.5">
-                            <div class="flex items-center justify-between">
-                                <span class="label !mb-0">地图缩放</span>
-                                <span class="font-mono text-[14px] text-electric" id="zoom-label">Z<?= $zoom ?></span>
-                            </div>
-                            <input type="range" id="zoom_range" min="2" max="19" step="1" value="<?= $zoom ?>" class="range mt-3">
-                            <div class="mt-2 grid grid-cols-3 gap-1.5">
-                                <button type="button" data-zoom="11" class="rounded-md border border-white/[0.06] py-1 font-mono text-[10px] uppercase tracking-wider text-slate-600 hover:border-signal/20 hover:text-signal">城市</button>
-                                <button type="button" data-zoom="14" class="rounded-md border border-white/[0.06] py-1 font-mono text-[10px] uppercase tracking-wider text-slate-600 hover:border-signal/20 hover:text-signal">区域</button>
-                                <button type="button" data-zoom="17" class="rounded-md border border-white/[0.06] py-1 font-mono text-[10px] uppercase tracking-wider text-slate-600 hover:border-signal/20 hover:text-signal">街道</button>
-                            </div>
-                            <p id="zoom-warning" class="mt-2 hidden rounded-md border border-amber-400/15 bg-amber-400/[0.04] px-2 py-1.5 text-[11px] leading-4 text-amber-200/60">当前缩放过低，采集范围会过大，建议使用 11–15。</p>
-                        </div>
-
-                        <div class="grid grid-cols-2 gap-3">
-                            <div class="rounded-lg border border-white/[0.06] bg-white/[0.02] p-2.5">
-                                <div class="font-mono text-[10px] uppercase tracking-wider text-slate-600">扫描面积</div>
-                                <div class="mt-1 font-display text-lg font-semibold text-white" id="area-label"><?= number_format(M_PI * (($radius / 1000) ** 2), 1) ?><span class="text-[13px] text-slate-500"> 平方公里</span></div>
-                            </div>
-                            <div class="rounded-lg border border-white/[0.06] bg-white/[0.02] p-2.5">
-                                <div class="font-mono text-[10px] uppercase tracking-wider text-slate-600">覆盖级别</div>
-                                <div class="mt-1 font-display text-lg font-semibold text-signal" id="area-class"><?= $radius <= 5000 ? '本地' : ($radius <= 15000 ? '都市' : '区域') ?></div>
-                            </div>
-                        </div>
-
-                        <div class="flex flex-wrap gap-2">
-                            <button type="button" id="locate-me" class="btn btn-secondary btn-sm flex-1"><?= icon('crosshair', 'h-3.5 w-3.5') ?> 我的位置</button>
-                            <button type="button" id="reset-view" class="btn btn-ghost btn-sm">重置视角</button>
+                        <div class="mt-2 min-h-[38px] text-[15px] font-medium leading-5 text-slate-200" id="detected-address"><?= e($selectedCountryData ? country_name_cn($selectedCountryData['iso2'], $selectedCountryData['name_en']) : '在地图上点击任意位置，或搜索全球地址') ?></div>
+                        <div class="mt-2 flex flex-wrap gap-1.5">
+                            <span class="tag tag-signal" id="chip-country"><?= e($selectedCountryData ? country_name_cn($selectedCountryData['iso2'], $selectedCountryData['name_en']) : '全球') ?></span>
+                            <span class="tag" id="chip-city"><?= e($selectedCountryData ? country_name_cn($selectedCountryData['iso2'], $selectedCountryData['name_en']) : '全球') ?></span>
+                            <span class="tag" id="chip-postcode">—</span>
                         </div>
                     </div>
-                </section>
-            </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                            <div class="font-mono text-[10px] uppercase tracking-wider text-slate-600">纬度</div>
+                            <div class="mt-1 font-mono text-[13px] text-slate-300" id="side-lat"><?= number_format($lat, 5) ?></div>
+                        </div>
+                        <div class="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                            <div class="font-mono text-[10px] uppercase tracking-wider text-slate-600">经度</div>
+                            <div class="mt-1 font-mono text-[13px] text-slate-300" id="side-lng"><?= number_format($lng, 5) ?></div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                            <div class="font-mono text-[10px] uppercase tracking-wider text-slate-600">扫描面积</div>
+                            <div class="mt-1 font-display text-lg font-semibold text-white" id="area-label"><?= number_format(M_PI * (($radius / 1000) ** 2), 1) ?><span class="text-[13px] text-slate-500"> 平方公里</span></div>
+                        </div>
+                        <div class="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                            <div class="font-mono text-[10px] uppercase tracking-wider text-slate-600">覆盖级别</div>
+                            <div class="mt-1 font-display text-lg font-semibold text-signal" id="area-class"><?= $radius <= 5000 ? '本地' : ($radius <= 15000 ? '都市' : '区域') ?></div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between rounded-lg border border-white/[0.06] bg-ink-950/40 px-3 py-2.5 font-mono text-[11px] text-slate-600">
+                        <span>缩放 <span class="text-slate-300" id="side-zoom">Z<?= $zoom ?></span></span>
+                        <span>半径 <span class="text-slate-300" id="side-radius"><?= number_format($radius / 1000, 1) ?> 公里</span></span>
+                    </div>
+
+                    <div class="mt-auto flex flex-wrap gap-2">
+                        <button type="button" id="locate-me" class="btn btn-secondary btn-sm flex-1"><?= icon('crosshair', 'h-3.5 w-3.5') ?> 我的位置</button>
+                        <button type="button" id="reset-view" class="btn btn-ghost btn-sm">重置视角</button>
+                    </div>
+                </div>
+            </section>
         </aside>
     </div>
 
@@ -252,30 +195,107 @@ $languages = [
         <section class="panel xl:col-span-8">
             <div class="panel-head">
                 <div>
-                    <div class="eyebrow mb-1">任务参数</div>
-                    <h2 class="panel-title"><?= icon('settings', 'h-4 w-4 text-signal') ?> 任务参数</h2>
+                    <div class="eyebrow mb-1">采集参数</div>
+                    <h2 class="panel-title"><?= icon('settings', 'h-4 w-4 text-signal') ?> 位置与任务</h2>
                 </div>
-                <span class="font-mono text-[11px] uppercase tracking-[0.16em] text-slate-600">地图目标 → 任务参数</span>
+                <span class="font-mono text-[11px] uppercase tracking-[0.16em] text-slate-600">选填项集中在这里</span>
             </div>
-            <div class="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
-                <div class="md:col-span-2">
+            <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="flex items-center gap-2 border-b border-white/[0.06] pb-2" style="grid-column:1/-1">
+                    <span class="font-mono text-[11px] uppercase tracking-[0.16em] text-signal">01 / 位置</span>
+                    <span class="text-[12px] text-slate-600">国家、城市、坐标与扫描范围</span>
+                </div>
+
+                <div>
+                    <label class="label" for="country_id">国家</label>
+                    <select name="country_id" id="country_id" class="select">
+                        <option value="">未指定</option>
+                        <?php foreach ($countries as $c): ?>
+                            <option value="<?= (int) $c['id'] ?>" data-lat="<?= e($c['center_lat']) ?>" data-lng="<?= e($c['center_lng']) ?>" data-zoom="<?= (int) $c['default_zoom'] ?>" data-iso="<?= e($c['iso2']) ?>" <?= $selectedCountryId === (int) $c['id'] ? 'selected' : '' ?>><?= e(country_name_cn($c['iso2'], $c['name_en'])) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="label" for="city_search">城市 <span class="font-normal normal-case tracking-normal text-slate-600">（可搜索、可下拉，中英文）</span></label>
+                    <select name="region_id" id="region_id" class="hidden" aria-hidden="true" tabindex="-1">
+                        <option value="">国家中心点</option>
+                        <?php if ($selectedGeoCity): ?>
+                            <option value="geo:<?= (int) $selectedGeoCity['id'] ?>" data-lat="<?= e($selectedGeoCity['latitude']) ?>" data-lng="<?= e($selectedGeoCity['longitude']) ?>" data-zoom="12" data-geo-city="<?= (int) $selectedGeoCity['id'] ?>" data-city-name="<?= e($selectedGeoCity['name_zh'] ?: $selectedGeoCity['name']) ?>" data-city-name-en="<?= e($selectedGeoCity['name']) ?>" selected><?= e($selectedRegionLabel) ?></option>
+                        <?php endif; ?>
+                        <?php foreach ($regionOptions as $r): ?>
+                            <option value="<?= (int) $r['id'] ?>" data-lat="<?= e($r['latitude']) ?>" data-lng="<?= e($r['longitude']) ?>" data-zoom="<?= (int) $r['default_zoom'] ?>" <?= $selectedRegionId === (int) $r['id'] ? 'selected' : '' ?>><?= e(place_name_cn($r['name'])) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <input type="text" id="city_search" list="city_search_list" class="input" value="<?= e($selectedRegionLabel ?? '') ?>" placeholder="输入城市名搜索，或点开选择热门城市" autocomplete="off">
+                    <datalist id="city_search_list"></datalist>
+                    <p class="field-hint" id="region-city-hint">全球城市库 <?= number_format($geoCitiesCount) ?> 个城市；输入中英文名称搜索，或直接下拉选择。</p>
+                </div>
+
+                <div>
+                    <label class="label">纬度</label>
+                    <input type="number" step="any" min="-90" max="90" id="lat_display" value="<?= e($lat) ?>" class="input font-mono !text-[14px]">
+                </div>
+                <div>
+                    <label class="label">经度</label>
+                    <input type="number" step="any" min="-180" max="180" id="lng_display" value="<?= e($lng) ?>" class="input font-mono !text-[14px]">
+                </div>
+                <div class="rounded-xl border border-white/[0.07] bg-ink-950/40 p-3">
+                    <div class="flex items-center justify-between">
+                        <span class="label !mb-0" id="radius-title">扫描半径</span>
+                        <span class="font-mono text-[13px] text-signal" id="radius-label"><?= number_format($radius / 1000, 1) ?> 公里</span>
+                    </div>
+                    <input type="range" id="radius_range" min="1000" max="10000" step="500" value="<?= $radius ?>" class="range mt-3">
+                    <div id="radius-presets" class="mt-2 flex justify-between font-mono text-[10px] uppercase tracking-wider text-slate-700">
+                        <button type="button" class="hover:text-signal" data-radius="1000">1 公里</button>
+                        <button type="button" class="hover:text-signal" data-radius="5000">5 公里</button>
+                        <button type="button" class="hover:text-signal" data-radius="10000">10 公里</button>
+                    </div>
+                </div>
+
+                <div class="rounded-xl border border-white/[0.07] bg-ink-950/40 p-3">
+                    <div class="flex items-center justify-between">
+                        <span class="label !mb-0">地图缩放</span>
+                        <span class="font-mono text-[13px] text-electric" id="zoom-label">Z<?= $zoom ?></span>
+                    </div>
+                    <input type="range" id="zoom_range" min="2" max="19" step="1" value="<?= $zoom ?>" class="range mt-3">
+                    <div class="mt-2 grid grid-cols-3 gap-1.5">
+                        <button type="button" data-zoom="11" class="rounded-md border border-white/[0.06] py-1 font-mono text-[10px] uppercase tracking-wider text-slate-600 hover:border-signal/20 hover:text-signal">城市</button>
+                        <button type="button" data-zoom="14" class="rounded-md border border-white/[0.06] py-1 font-mono text-[10px] uppercase tracking-wider text-slate-600 hover:border-signal/20 hover:text-signal">区域</button>
+                        <button type="button" data-zoom="17" class="rounded-md border border-white/[0.06] py-1 font-mono text-[10px] uppercase tracking-wider text-slate-600 hover:border-signal/20 hover:text-signal">街道</button>
+                    </div>
+                    <p id="zoom-warning" class="mt-2 hidden rounded-md border border-amber-400/15 bg-amber-400/[0.04] px-2 py-1.5 text-[11px] leading-4 text-amber-200/60">缩放过低，范围过大，建议 11–15。</p>
+                </div>
+
+                <div class="sm:col-span-2 rounded-xl border border-white/[0.07] bg-ink-950/40 p-3">
+                    <label class="flex cursor-pointer items-center justify-between gap-3">
+                        <span>
+                            <span class="block text-[14px] font-medium text-slate-200">全市网格覆盖</span>
+                            <span class="mt-0.5 block text-[12px] leading-5 text-slate-600">拆成多个小任务，避开 Google 单次结果上限</span>
+                        </span>
+                        <span class="switch"><input type="checkbox" name="coverage_grid" id="coverage_grid" value="1"></span>
+                    </label>
+                    <div id="grid-settings" class="mt-3 hidden rounded-lg border border-white/[0.06] bg-white/[0.02] p-3">
+                        <div class="flex items-end gap-3">
+                            <div class="flex-1"><label class="label" for="grid_cell_km">单格半径（公里，最大 10）</label><input type="number" name="grid_cell_km" id="grid_cell_km" value="5" min="1" max="10" step="0.5" class="input !py-2 font-mono"></div>
+                            <div class="pb-2 font-mono text-[11px] uppercase tracking-wider text-slate-600">预计 <span id="grid-count" class="text-signal">—</span> 个子任务</div>
+                        </div>
+                        <div class="mt-2 flex flex-wrap gap-1.5">
+                            <button type="button" data-grid-cell="5" class="rounded-md border border-white/[0.06] px-2 py-1 font-mono text-[10px] text-slate-600 hover:border-signal/20 hover:text-signal">5 km</button>
+                            <button type="button" data-grid-cell="8" class="rounded-md border border-white/[0.06] px-2 py-1 font-mono text-[10px] text-slate-600 hover:border-signal/20 hover:text-signal">8 km</button>
+                            <button type="button" data-grid-cell="10" class="rounded-md border border-white/[0.06] px-2 py-1 font-mono text-[10px] text-slate-600 hover:border-signal/20 hover:text-signal">10 km</button>
+                        </div>
+                        <p id="grid-boundary-info" class="field-hint">选择城市后读取行政区面积，并按边界覆盖半径生成网格；未选城市时用扫描半径。</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 border-b border-white/[0.06] pb-2" style="grid-column:1/-1">
+                    <span class="font-mono text-[11px] uppercase tracking-[0.16em] text-signal">02 / 任务</span>
+                    <span class="text-[12px] text-slate-600">关键词、语言与采集限制</span>
+                </div>
+
+                <div class="sm:col-span-2">
                     <label class="label" for="task_name">任务名称</label>
                     <input type="text" name="task_name" id="task_name" value="<?= e($defaults['task_name']) ?>" maxlength="200" class="input" placeholder="例如：B2B 采购商 — 11月22日">
-                    <p class="field-hint">建议包含市场、关键词与日期，方便在任务列表中定位。</p>
-                </div>
-                <div class="md:col-span-2">
-                    <label class="label" for="keyword_text">搜索关键词</label>
-                    <div class="flex flex-col gap-2">
-                        <input type="text" name="keyword_text" id="keyword_text" required value="<?= e($defaults['keyword_text']) ?>" maxlength="300" class="input flex-1" placeholder="填写关键词，或从下拉选择预设">
-                        <select id="keyword_picker" class="select">
-                            <option value="">选择预设关键词…</option>
-                            <?php foreach ($keywords as $kw): ?>
-                                <option value="<?= (int) $kw['id'] ?>" data-keyword="<?= e($kw['keyword']) ?>" data-lang="<?= e($kw['language_code']) ?>"><?= e($kw['keyword']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <p class="field-hint">关键词与国家无关，所有国家通用；位置只由上方国家、城市和地图坐标决定，这里不要写“in Berlin”等位置后缀。</p>
-                    <input type="hidden" name="keyword_id" id="keyword_id" value="<?= (int) ($defaults['keyword_id'] ?? 0) ?>">
                 </div>
                 <div>
                     <label class="label" for="language_code">搜索语言</label>
@@ -285,17 +305,32 @@ $languages = [
                         <?php endforeach; ?>
                     </select>
                 </div>
+
+                <div class="sm:col-span-2">
+                    <label class="label" for="keyword_text">搜索关键词</label>
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <input type="text" name="keyword_text" id="keyword_text" required value="<?= e($defaults['keyword_text']) ?>" maxlength="300" class="input flex-1" placeholder="填写关键词，或从下拉选择预设">
+                        <select id="keyword_picker" class="select keyword-select">
+                            <option value="">选择预设关键词…</option>
+                            <?php foreach ($keywords as $kw): ?>
+                                <option value="<?= (int) $kw['id'] ?>" data-keyword="<?= e($kw['keyword']) ?>" data-lang="<?= e($kw['language_code']) ?>"><?= e($kw['keyword']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <p class="field-hint">关键词不写国家/城市；位置由上面的国家、城市和地图坐标决定。</p>
+                    <input type="hidden" name="keyword_id" id="keyword_id" value="<?= (int) ($defaults['keyword_id'] ?? 0) ?>">
+                </div>
                 <div>
                     <label class="label" for="depth">采集深度</label>
                     <input type="number" name="depth" id="depth" min="1" max="50" value="<?= (int) $defaults['depth'] ?>" class="input">
                 </div>
+
                 <div>
                     <label class="label" for="max_time">最大时长</label>
                     <input type="text" name="max_time" id="max_time" value="<?= e($defaults['max_time']) ?>" class="input font-mono" placeholder="10m">
-                    <p class="field-hint">当前采集引擎的合法格式仍需实测确认，默认沿用表单示例。</p>
                 </div>
-                <div class="md:col-span-2">
-                    <label class="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-ink-950/40 px-3.5 py-3">
+                <div class="sm:col-span-2">
+                    <label class="flex h-full cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-ink-950/40 px-3.5 py-3">
                         <span>
                             <span class="block text-[14px] font-medium text-slate-200">提取邮箱</span>
                             <span class="mt-0.5 block text-[12px] text-slate-600">仅采集公开商务联系方式</span>
@@ -303,10 +338,11 @@ $languages = [
                         <span class="switch"><input type="checkbox" name="extract_email" value="1" <?= !empty($defaults['extract_email']) ? 'checked' : '' ?>></span>
                     </label>
                 </div>
-                <div class="md:col-span-2 rounded-xl border border-amber-400/15 bg-amber-400/[0.035] px-4 py-3">
+
+                <div class="rounded-xl border border-amber-400/15 bg-amber-400/[0.035] px-4 py-3" style="grid-column:1/-1">
                     <div class="flex gap-2.5">
                         <span class="mt-0.5 text-amber-400/80"><?= icon('alert', 'h-3.5 w-3.5') ?></span>
-                        <p class="text-[13px] leading-5 text-amber-200/60">提交后会直接调用本地采集引擎。若请求超时，系统将标记为「提交未知」并禁止自动重试，避免产生重复任务。布尔字段与最大时长的正式约定仍待接口实测。</p>
+                        <p class="text-[13px] leading-5 text-amber-200/60">提交后会直接调用本地采集引擎；超时会标记「提交未知」并禁止自动重试。最大时长的合法格式仍待接口实测。</p>
                     </div>
                 </div>
             </div>
@@ -377,7 +413,8 @@ document.addEventListener('DOMContentLoaded', function () {
         zoom: <?= $zoom ?>,
         radius: <?= $radius ?>,
         countryId: <?= $selectedCountryId ?>,
-        regionId: <?= $selectedRegionId ?>
+        regionId: <?= $selectedRegionId ?>,
+        geoCity: <?= $selectedGeoCity ? 'true' : 'false' ?>
     };
     // The target zoom must not be read from Leaflet mid fly-to animation:
     // Leaflet may temporarily zoom out to z3 during a long flight.
@@ -385,6 +422,9 @@ document.addEventListener('DOMContentLoaded', function () {
     let regionCountryLoaded = String(initial.countryId || '');
     let geoCitiesCountry = '';
     let cityOptionsToken = 0;
+    let citySearchTimer = null;
+    let citySearchToken = 0;
+    const citySearchIndex = new Map();
 
     const fields = {
         lat: document.getElementById('latitude'),
@@ -396,6 +436,8 @@ document.addEventListener('DOMContentLoaded', function () {
         radius: document.getElementById('radius_input'),
         country: document.getElementById('country_id'),
         region: document.getElementById('region_id'),
+        citySearch: document.getElementById('city_search'),
+        cityList: document.getElementById('city_search_list'),
         radiusRange: document.getElementById('radius_range'),
         coverageGrid: document.getElementById('coverage_grid'),
         gridSettings: document.getElementById('grid-settings'),
@@ -417,6 +459,10 @@ document.addEventListener('DOMContentLoaded', function () {
         hudCoords: document.getElementById('hud-coords'),
         hudZoom: document.getElementById('hud-zoom'),
         hudRadius: document.getElementById('hud-radius'),
+        sideLat: document.getElementById('side-lat'),
+        sideLng: document.getElementById('side-lng'),
+        sideZoom: document.getElementById('side-zoom'),
+        sideRadius: document.getElementById('side-radius'),
         radiusLabel: document.getElementById('radius-label'),
         radiusTitle: document.getElementById('radius-title'),
         radiusPresets: document.getElementById('radius-presets'),
@@ -513,6 +559,9 @@ document.addEventListener('DOMContentLoaded', function () {
         fields.hudCoords.textContent = Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5);
         fields.hudRadius.textContent = (radius / 1000).toFixed(1) + ' 公里';
         fields.radiusLabel.textContent = (radius / 1000).toFixed(1) + ' 公里';
+        if (fields.sideLat) fields.sideLat.textContent = Number(lat).toFixed(5);
+        if (fields.sideLng) fields.sideLng.textContent = Number(lng).toFixed(5);
+        if (fields.sideRadius) fields.sideRadius.textContent = (radius / 1000).toFixed(1) + ' 公里';
         fields.previewRadius.textContent = radius;
         fields.previewCoords.textContent = Number(lat).toFixed(4) + ' / ' + Number(lng).toFixed(4);
         areaStats(radius);
@@ -525,6 +574,7 @@ document.addEventListener('DOMContentLoaded', function () {
         fields.zoomRange.value = zoom;
         fields.hudZoom.textContent = zoom;
         fields.zoomLabel.textContent = 'Z' + zoom;
+        if (fields.sideZoom) fields.sideZoom.textContent = 'Z' + zoom;
         fields.previewZoom.textContent = zoom;
         const warning = document.getElementById('zoom-warning');
         if (warning) warning.classList.toggle('hidden', zoom >= 11);
@@ -538,6 +588,9 @@ document.addEventListener('DOMContentLoaded', function () {
     function fillCountry(countryId) {
         fields.country.value = countryId || '';
         regionCountryLoaded = String(countryId || '');
+        if (fields.citySearch) fields.citySearch.value = '';
+        if (fields.cityList) fields.cityList.innerHTML = '';
+        citySearchIndex.clear();
         const list = regions.filter(function (r) { return String(r.country_id) === String(countryId); });
         fields.region.innerHTML = '<option value="">国家中心点</option>';
         list.forEach(function (r) {
@@ -580,6 +633,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         if (region) {
             fields.region.value = region.id;
+            if (fields.citySearch) fields.citySearch.value = region.name_cn || region.name || city;
             return;
         }
         const option = Array.prototype.slice.call(fields.region.options).find(function (o) {
@@ -588,7 +642,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 String(o.dataset.cityNameEn || '').trim().toLowerCase() === key
             );
         });
-        if (option) fields.region.value = option.value;
+        if (option) {
+            fields.region.value = option.value;
+            if (fields.citySearch) fields.citySearch.value = option.textContent || city;
+        }
     }
 
     function renderAddress(data) {
@@ -647,6 +704,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const shouldZoom = map.getZoom() <= 5;
         if (shouldZoom) setZoomLabel(11);
         fields.region.value = '';
+        if (fields.citySearch) fields.citySearch.value = '';
         setTarget(e.latlng.lat, e.latlng.lng, {
             fly: shouldZoom,
             zoom: shouldZoom ? 11 : map.getZoom()
@@ -732,9 +790,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!fields.region) return Promise.resolve();
         const token = ++cityOptionsToken;
         geoCitiesCountry = '';
-        document.querySelectorAll('#region_id optgroup[data-geo-cities], #region_id option[data-geo-city]').forEach(function (el) { el.remove(); });
+        document.querySelectorAll('#region_id optgroup[data-geo-cities]').forEach(function (el) { el.remove(); });
         if (!countryId) {
-            setRegionHint('选择国家后自动加载该国城市。');
+            setRegionHint('可搜索全球任意城市；选择国家后会加载该国热门城市。');
             return Promise.resolve();
         }
         if (!countryIso) {
@@ -743,7 +801,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         if (!countryIso) return Promise.resolve();
         setRegionHint('正在加载该国城市…');
-        return fetch('/api/cities?country=' + encodeURIComponent(countryIso) + '&limit=10000', { headers: { Accept: 'application/json' } })
+        return fetch('/api/cities?country=' + encodeURIComponent(countryIso) + '&limit=400', { headers: { Accept: 'application/json' } })
             .then(function (r) { return r.json(); })
             .then(function (json) {
                 if (token !== cityOptionsToken) return;
@@ -757,7 +815,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     [r.name, r.name_local, r.name_cn].forEach(function (name) { if (name) curated.add(String(name).toLowerCase()); });
                 });
                 const group = document.createElement('optgroup');
-                group.label = '全球城市库 · ' + cities.length + ' 个城市';
+                group.label = '热门城市 · ' + cities.length + ' 个';
                 group.dataset.geoCities = '1';
                 const fragment = document.createDocumentFragment();
                 let added = 0;
@@ -781,7 +839,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 group.appendChild(fragment);
                 fields.region.appendChild(group);
                 geoCitiesCountry = String(countryId);
-                setRegionHint('已加载 ' + added + ' 个城市，按人口排序；选择后自动定位。');
+                if (!fields.citySearch.value.trim()) {
+                    renderCitySuggestions(cities.slice(0, 40), false, false);
+                }
+                setRegionHint('已加载 ' + added + ' 个热门城市；其它城市请在上方搜索框输入名称。');
             })
             .catch(function () {
                 if (token !== cityOptionsToken) return;
@@ -789,11 +850,156 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
+    function citySuggestionLabel(city, withCountry) {
+        const zh = city.name_zh || '';
+        const primary = zh || city.name;
+        const parts = [primary];
+        if (city.admin1_name && String(city.admin1_name).toLowerCase() !== String(primary).toLowerCase()) parts.push(city.admin1_name);
+        if (zh && city.name && zh !== city.name) parts.push(city.name);
+        if (withCountry && city.country_code) parts.push(String(city.country_code).toUpperCase());
+        return parts.join(' · ');
+    }
+
+    function renderCitySuggestions(cities, isGlobal, announce) {
+        fields.cityList.innerHTML = '';
+        citySearchIndex.clear();
+        cities.forEach(function (city) {
+            let label = citySuggestionLabel(city, isGlobal);
+            if (citySearchIndex.has(label)) {
+                let seq = 2;
+                while (citySearchIndex.has(label + '（' + seq + '）')) seq++;
+                label = label + '（' + seq + '）';
+            }
+            citySearchIndex.set(label, city);
+            const option = document.createElement('option');
+            option.value = label;
+            option.label = label;
+            fields.cityList.appendChild(option);
+        });
+        if (announce === false) return;
+        if (cities.length) {
+            setRegionHint((isGlobal ? '该国无匹配，已显示全球结果：' : '找到 ') + cities.length + ' 个城市；从建议中选择后自动定位。');
+        } else {
+            setRegionHint('没有找到匹配城市；换个中英文名称再试。');
+        }
+    }
+
+    function ensureGeoCityOption(city, label) {
+        const value = 'geo:' + city.id;
+        let option = fields.region.querySelector('option[value="' + value + '"]');
+        if (option) return option;
+        let group = fields.region.querySelector('optgroup[data-geo-search]');
+        if (!group) {
+            group = document.createElement('optgroup');
+            group.label = '搜索结果';
+            group.dataset.geoSearch = '1';
+            fields.region.appendChild(group);
+        }
+        option = document.createElement('option');
+        option.value = value;
+        option.dataset.geoCity = String(city.id);
+        option.dataset.lat = city.latitude;
+        option.dataset.lng = city.longitude;
+        option.dataset.cityName = city.name_zh || city.name;
+        option.dataset.cityNameEn = city.name;
+        option.dataset.cityAdmin = city.admin1_name || city.admin1 || '';
+        option.dataset.cityPopulation = city.population || 0;
+        option.textContent = label;
+        option.title = [city.name, city.admin1_name, city.population ? ('人口 ' + Number(city.population).toLocaleString('zh-CN')) : ''].filter(Boolean).join(' · ');
+        group.appendChild(option);
+        return option;
+    }
+
+    function searchCities(query) {
+        if (!fields.citySearch || !fields.cityList) return;
+        const q = String(query || '').trim();
+        if (!q) {
+            fields.cityList.innerHTML = '';
+            citySearchIndex.clear();
+            return;
+        }
+        const token = ++citySearchToken;
+        const countryOpt = fields.country.options[fields.country.selectedIndex];
+        const iso = countryOpt && countryOpt.dataset ? (countryOpt.dataset.iso || '') : '';
+        let url = '/api/cities?limit=40&q=' + encodeURIComponent(q);
+        if (iso) url += '&country=' + encodeURIComponent(iso);
+        const load = function (targetUrl, isGlobal) {
+            return fetch(targetUrl, { headers: { Accept: 'application/json' } })
+                .then(function (r) { return r.json(); })
+                .then(function (json) {
+                    if (token !== citySearchToken) return;
+                    if (!json.success || !json.meta || json.meta.available === false) {
+                        setRegionHint('城市库暂时不可用；仍可使用地图地址搜索。');
+                        return;
+                    }
+                    const cities = json.data || [];
+                    if (!cities.length && !isGlobal && iso) {
+                        return load('/api/cities?limit=40&q=' + encodeURIComponent(q), true);
+                    }
+                    renderCitySuggestions(cities, isGlobal);
+                });
+        };
+        load(url, false).catch(function () {
+            if (token !== citySearchToken) return;
+            setRegionHint('城市搜索失败；仍可使用地图地址搜索。');
+        });
+    }
+
+    function applySearchCity(city, label) {
+        clearTimeout(citySearchTimer);
+        citySearchToken++;
+        const iso = String(city.country_code || '').toUpperCase();
+        const countryOpt = Array.prototype.slice.call(fields.country.options).find(function (o) {
+            return o.dataset && String(o.dataset.iso || '').toUpperCase() === iso;
+        });
+        if (!countryOpt) {
+            setRegionHint('该城市所属国家未启用，请先在「国家与地区」中启用。');
+            return;
+        }
+        if (fields.country.value !== countryOpt.value) {
+            fields.country.value = countryOpt.value;
+            fillCountry(countryOpt.value);
+        }
+        const option = ensureGeoCityOption(city, label);
+        fields.region.value = option.value;
+        fields.region.dispatchEvent(new Event('change', { bubbles: true }));
+        fields.citySearch.value = label;
+        setRegionHint('已选择 ' + label + '；可直接提交，或继续搜索其它城市。');
+    }
+
+    if (fields.citySearch) {
+        fields.citySearch.addEventListener('input', function () {
+            const value = this.value;
+            clearTimeout(citySearchTimer);
+            citySearchTimer = setTimeout(function () { searchCities(value); }, 250);
+        });
+        fields.citySearch.addEventListener('focus', function () {
+            if (this.value.trim() || fields.cityList.options.length) return;
+            const opt = fields.country.options[fields.country.selectedIndex];
+            const iso = opt && opt.dataset ? (opt.dataset.iso || '') : '';
+            if (!iso) return;
+            fetch('/api/cities?country=' + encodeURIComponent(iso) + '&limit=40', { headers: { Accept: 'application/json' } })
+                .then(function (r) { return r.json(); })
+                .then(function (json) {
+                    if (!json.success) return;
+                    if (!fields.citySearch.value.trim()) renderCitySuggestions((json.data || []).slice(0, 40), false, false);
+                }).catch(function () {});
+        });
+        fields.citySearch.addEventListener('change', function () {
+            const city = citySearchIndex.get(this.value);
+            if (!city) {
+                if (this.value.trim() !== '') setRegionHint('请从下拉建议中选择城市；当前仍使用已选的城市节点。');
+                return;
+            }
+            applySearchCity(city, this.value);
+        });
+    }
+
     // Country / region movement.
     fields.country.addEventListener('change', function () {
         const opt = this.options[this.selectedIndex];
         fillCountry(this.value);
-        if (!this.value) { setRegionHint('全球城市库已就绪；选择国家后加载该国城市。'); return; }
+        if (!this.value) { setRegionHint('可搜索全球任意城市；选择国家后会加载该国热门城市。'); return; }
         const lat = Number(opt.dataset.lat);
         const lng = Number(opt.dataset.lng);
         const z = Number(opt.dataset.zoom || 5);
@@ -807,6 +1013,7 @@ document.addEventListener('DOMContentLoaded', function () {
     fields.region.addEventListener('change', function () {
         const opt = this.options[this.selectedIndex];
         if (!opt) return;
+        if (fields.citySearch) fields.citySearch.value = opt.value ? (opt.textContent || '') : '';
         if (opt.dataset.geoCity) {
             applyDictionaryCity(opt);
             return;
@@ -1130,8 +1337,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const countryOpt = fields.country.options[fields.country.selectedIndex];
         loadCountryCities(initial.countryId, countryOpt && countryOpt.dataset ? (countryOpt.dataset.iso || '') : '');
     }
-    if (initial.lat !== 20 || initial.lng !== 10) {
+    if (!initial.geoCity && (initial.lat !== 20 || initial.lng !== 10)) {
         // A country node was preselected: resolve address after the map settles.
+        // A city-library link already carries an exact city, so do not let a
+        // reverse lookup replace it with a neighbouring district.
         setTimeout(function () { reverseGeocode(initial.lat, initial.lng); }, 300);
     }
 });

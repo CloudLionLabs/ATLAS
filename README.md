@@ -301,5 +301,6 @@ php scripts/import_geonames_cities.php storage/geo/cities5000.zip cities5000
 - 搜索接口：`GET /api/cities?q=慕尼黑&country=DE`
 
 ![全球城市库](<docs/screenshots/city-dictionary.png>)
-- “全球选点”的「城市节点」下拉会根据所选国家自动加载该国全部城市（按人口排序）；选择城市后自动写入国家、坐标、缩放和地址。原生下拉支持键盘输入城市名快速跳转。
+- “全球选点”的城市控件会根据所选国家加载热门城市，并支持直接输入中英文城市名搜索全球城市库；选择后自动写入国家、坐标、缩放和地址。
+- “国家与地区”右侧城市节点直接读取全球城市库：按国家分页、按人口排序，支持国家内搜索；后台不再手工维护常用城市节点。
 - 城市库之外的具体街道/地址仍可通过 OpenStreetMap Nominatim 地址搜索实时定位。
