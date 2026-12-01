@@ -166,6 +166,7 @@ php scripts/check_deployment.php
 
 - `keywords.user_id` 原本已存在，列表、去重、任务预设、批量任务和 API 全部按当前 `user_id` 查询；本轮补强更新/删除时的 `WHERE id = ? AND user_id = ?` 校验，跨租户猜 ID 无法修改或删除；
 - `KeywordSeeder::seedForUser()` 改为只在租户词库完全为空时写入 2 条示例（`food distributors`、`freight forwarders`），重复执行不会给已有租户追加示例；
+- 「按语言」统计改为跟随当前状态/搜索条件动态计算：`status=active` 时各语言数量和「全部」合计只统计启用词，不再显示仅有停用词的语言；选中的语言即使被筛到 0 条也会保留，避免下拉与 URL 脱节；
 - 词库页新增编辑入口：`/keywords?edit=<id>` 在右侧表单预填关键词、语言、状态、备注，提交到 `POST /keywords/{id}`；更新时校验长度和「用户 + 语言 + 关键词」去重，并排除自身；
 - 每行新增删除按钮，提交到 `POST /keywords/{id}/delete`，带确认提示；删除只影响当前租户，任务上的 `keyword_id` 依赖外键 `ON DELETE SET NULL` 自动解除，历史商家和 `search_keyword` 不受影响；
 - 已有租户词库保持不变，不做裁剪；只有新建租户或空词库租户会得到 2 条示例。
@@ -176,3 +177,23 @@ php scripts/check_deployment.php
 
 - `industries`、`industry_translations` 表与 `scrape_jobs.industry_id`、`businesses.industry_id` 列未删除，只停止使用，避免破坏历史数据；
 - 本次未提交 git，改动保留在工作区。
+
+## 十二、采集页关键词区域宽度再平衡
+
+- 「搜索关键词」由占两列改为整行（桌面三列全宽），输入框与预设下拉各占一半宽度（1500px 视口下各约 363px），长法语/意大利语关键词不再被窄下拉截断；
+- 「采集深度」「最大时长」「提取邮箱」下移组成独立一行，各占一列；邮箱开关文案压缩为 13px/11px 并截断副标题，避免一列宽度下换行撑高；
+- 1500px 视口下关键词输入与预设下拉各约 363px；390px 下恢复上下堆叠，无横向溢出、无 JS 报错。
+
+涉及文件：`app/Modules/Admin/Jobs/View/create.php`、`resources/css/app.css`、`public/assets/app.css`。
+
+### 预设关键词下拉按语言过滤
+
+- 下拉只显示与上方「搜索语言」一致的启用预设词，不再跨语言混排；切换语言时立即重新过滤，已选词不属于新语言时清空下拉。
+- 该语言没有预设词时，占位文案改为「该语言暂无预设关键词」，避免看起来像词库为空；上方关键词输入框仍可直接手填。
+- 选择预设词时仍自动同步「搜索语言」为该词语言，国家和城市节点保持不变。
+
+### 全局任务同步
+
+- 外部任务同步从页面内逻辑提升到全局 `public/assets/js/app.js`：只要当前账号有 `running / submitted` 且带外部任务 ID 的任务，任意后台页面都会每 10 秒调用 `/api/jobs/active`，再逐个 POST `/jobs/{id}/sync`，不依赖用户停留在任务列表或详情页。
+- 同步完成后广播 `atlas:jobs-synced` 事件；批次列表和扁平列表监听该事件局部刷新 `#jobs-live-content`，页面隐藏时暂停，回到前台立即同步。
+- 任务详情页不再自己提交同步表单，只每 15 秒刷新一次页面展示进度；同步由全局轮询负责，状态进入 `completed / partial / empty / failed` 后详情页脚本消失，刷新停止。

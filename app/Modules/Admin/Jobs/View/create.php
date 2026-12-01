@@ -306,12 +306,12 @@ $languages = [
                     </select>
                 </div>
 
-                <div class="sm:col-span-2">
+                <div style="grid-column:1/-1">
                     <label class="label" for="keyword_text">搜索关键词</label>
-                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <input type="text" name="keyword_text" id="keyword_text" required value="<?= e($defaults['keyword_text']) ?>" maxlength="300" class="input flex-1" placeholder="填写关键词，或从下拉选择预设">
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input type="text" name="keyword_text" id="keyword_text" required value="<?= e($defaults['keyword_text']) ?>" maxlength="300" class="input" placeholder="填写关键词，或从下拉选择预设">
                         <select id="keyword_picker" class="select keyword-select">
-                            <option value="">选择预设关键词…</option>
+                            <option value="" id="keyword_picker_placeholder">选择预设关键词…</option>
                             <?php foreach ($keywords as $kw): ?>
                                 <option value="<?= (int) $kw['id'] ?>" data-keyword="<?= e($kw['keyword']) ?>" data-lang="<?= e($kw['language_code']) ?>"><?= e($kw['keyword']) ?></option>
                             <?php endforeach; ?>
@@ -324,18 +324,17 @@ $languages = [
                     <label class="label" for="depth">采集深度</label>
                     <input type="number" name="depth" id="depth" min="1" max="50" value="<?= (int) $defaults['depth'] ?>" class="input">
                 </div>
-
                 <div>
                     <label class="label" for="max_time">最大时长</label>
                     <input type="text" name="max_time" id="max_time" value="<?= e($defaults['max_time']) ?>" class="input font-mono" placeholder="10m">
                 </div>
-                <div class="sm:col-span-2">
-                    <label class="flex h-full cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-ink-950/40 px-3.5 py-3">
-                        <span>
-                            <span class="block text-[14px] font-medium text-slate-200">提取邮箱</span>
-                            <span class="mt-0.5 block text-[12px] text-slate-600">仅采集公开商务联系方式</span>
+                <div>
+                    <label class="flex h-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-ink-950/40 px-3 py-2.5">
+                        <span class="min-w-0">
+                            <span class="block text-[13px] font-medium text-slate-200">提取邮箱</span>
+                            <span class="mt-0.5 block truncate text-[11px] text-slate-600">仅公开商务联系方式</span>
                         </span>
-                        <span class="switch"><input type="checkbox" name="extract_email" value="1" <?= !empty($defaults['extract_email']) ? 'checked' : '' ?>></span>
+                        <span class="switch shrink-0"><input type="checkbox" name="extract_email" value="1" <?= !empty($defaults['extract_email']) ? 'checked' : '' ?>></span>
                     </label>
                 </div>
 
@@ -1120,15 +1119,21 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Keyword picker: preset keywords are filtered by the selected language.
+    // Keyword picker: only presets in the selected language are shown.
     function filterKeywordsByLanguage() {
         if (!fields.keywordPicker) return;
         const lang = fields.language ? fields.language.value : '';
+        let visible = 0;
         for (const opt of Array.from(fields.keywordPicker.options)) {
             if (!opt.value) continue;
             const match = !lang || !opt.dataset.lang || opt.dataset.lang === lang;
             opt.hidden = !match;
             opt.disabled = !match;
+            if (match) visible++;
+        }
+        const placeholder = document.getElementById('keyword_picker_placeholder');
+        if (placeholder) {
+            placeholder.textContent = visible ? '选择预设关键词…' : (lang ? '该语言暂无预设关键词' : '选择预设关键词…');
         }
         const selected = fields.keywordPicker.selectedOptions[0];
         if (selected && selected.disabled) fields.keywordPicker.value = '';

@@ -631,12 +631,6 @@
   .keyword-select {
     width: 100%;
   }
-  @media (min-width: 640px) {
-    .keyword-select {
-      flex: 0 0 180px;
-      width: 180px;
-    }
-  }
 }
 
 @keyframes riseIn {

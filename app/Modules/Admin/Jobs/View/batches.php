@@ -16,6 +16,14 @@ if ($openBatchId !== '') $pageQuery['open'] = $openBatchId;
     </div>
 </section>
 
+<div class="mb-2 flex justify-end">
+    <span class="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-slate-600">
+        <span class="terminal-dot" id="jobs-live-dot"></span>
+        <span id="jobs-live-state">自动刷新 · 10s</span>
+    </span>
+</div>
+
+<div id="jobs-live-content">
 <div class="mb-4 flex flex-wrap items-center gap-2">
     <span class="font-mono text-[11px] uppercase tracking-wider text-slate-600">共 <?= fmt_number((int) $totalBatches) ?> 个批次</span>
     <span class="text-slate-700">/</span>
@@ -142,3 +150,48 @@ if ($openBatchId !== '') $pageQuery['open'] = $openBatchId;
         </div>
     <?php endif; ?>
 <?php endif; ?>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const region = document.getElementById('jobs-live-content');
+    const state = document.getElementById('jobs-live-state');
+    const dot = document.getElementById('jobs-live-dot');
+    if (!region) return;
+    let running = false;
+    async function refreshLiveList() {
+        if (running || document.visibilityState === 'hidden') return;
+        running = true;
+        if (dot) dot.classList.add('animate-pulse-soft');
+        try {
+            // Active external tasks are synced globally by assets/js/app.js;
+            // this function only refreshes the visible list markup.
+            const url = new URL(window.location.href);
+            url.searchParams.set('_live', String(Date.now()));
+            const response = await fetch(url.toString(), {
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { 'X-Requested-With': 'fetch', 'Accept': 'text/html' }
+            });
+            if (!response.ok) return;
+            const html = await response.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const nextRegion = doc.getElementById('jobs-live-content');
+            if (nextRegion && nextRegion.innerHTML !== region.innerHTML) {
+                region.innerHTML = nextRegion.innerHTML;
+            }
+            if (state) state.textContent = '自动刷新 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+        } catch (e) {
+            if (state) state.textContent = '自动刷新暂停';
+        } finally {
+            running = false;
+            if (dot) dot.classList.remove('animate-pulse-soft');
+        }
+    }
+    window.setInterval(refreshLiveList, 10000);
+    document.addEventListener('atlas:jobs-synced', refreshLiveList);
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') refreshLiveList();
+    });
+});
+</script>

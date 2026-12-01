@@ -318,12 +318,12 @@ document.addEventListener('DOMContentLoaded', function () {
 <?php if (in_array($job['status'], ['running', 'submitting', 'submitted'], true) && $job['scraper_job_id']): ?>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // While a submitted job is running, refresh its external status and import
-    // any completed CSV automatically. The task page can be left open.
+    // The global poller in assets/js/app.js owns external sync. Reload this
+    // page periodically so progress and imported rows stay visible; when the
+    // job reaches a terminal status this block disappears and reloads stop.
     setTimeout(function () {
-        const form = document.querySelector('form[action="/jobs/<?= e($job['id']) ?>/sync"]');
-        if (form) form.requestSubmit();
-    }, 12000);
+        window.location.reload();
+    }, 15000);
 });
 </script>
 <?php endif; ?>

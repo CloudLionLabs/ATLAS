@@ -210,4 +210,46 @@
   $$('[data-auto-submit]').forEach((el) => {
     el.addEventListener('change', () => el.form && el.form.submit());
   });
+
+  // Global active-job sync. Runs on every admin page so external tasks keep
+  // moving even when the user is not on the job list or detail screen.
+  const csrf = window.ATLAS && window.ATLAS.csrf;
+  if (csrf) {
+    let syncing = false;
+    const syncActiveJobs = async () => {
+      if (syncing || document.visibilityState === 'hidden') return;
+      syncing = true;
+      let activeIds = [];
+      try {
+        const response = await fetch('/api/jobs/active', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'Accept': 'application/json' }
+        });
+        const json = await response.json();
+        if (json && json.success && Array.isArray(json.data)) {
+          activeIds = json.data.map((job) => job.id).filter(Boolean);
+          for (const id of activeIds) {
+            await fetch('/jobs/' + encodeURIComponent(id) + '/sync', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: new URLSearchParams({ _token: csrf }).toString(),
+              redirect: 'follow'
+            });
+          }
+        }
+      } catch (e) {
+        // Network or scraper hiccup: next tick retries.
+      } finally {
+        syncing = false;
+        window.dispatchEvent(new CustomEvent('atlas:jobs-synced', { detail: { activeIds } }));
+      }
+    };
+    window.setTimeout(syncActiveJobs, 1500);
+    window.setInterval(syncActiveJobs, 10000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') syncActiveJobs();
+    });
+  }
 })();

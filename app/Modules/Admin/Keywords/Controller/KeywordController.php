@@ -31,10 +31,20 @@ final class KeywordController extends Controller
         $stmt->execute($params);
         $keywords = $stmt->fetchAll();
 
-        // Language buckets power the "按语言" tabs above the list.
-        $languageStmt = db()->prepare('SELECT language_code, COUNT(*) AS total, SUM(is_active = 1) AS active_total FROM keywords WHERE user_id = ? GROUP BY language_code ORDER BY total DESC, language_code');
-        $languageStmt->execute([$uid]);
+        // Language buckets power the "按语言" tabs above the list. They must
+        // reflect the current status/search filters, otherwise an active-only
+        // view would still advertise languages that only have inactive rows.
+        $languageWhere = ['user_id = ?'];
+        $languageParams = [$uid];
+        if ($status === 'active') { $languageWhere[] = 'is_active = 1'; }
+        if ($status === 'inactive') { $languageWhere[] = 'is_active = 0'; }
+        if ($q !== '') { $languageWhere[] = 'keyword LIKE ?'; $languageParams[] = "%{$q}%"; }
+        $languageStmt = db()->prepare('SELECT language_code, COUNT(*) AS total, SUM(is_active = 1) AS active_total FROM keywords WHERE ' . implode(' AND ', $languageWhere) . ' GROUP BY language_code ORDER BY total DESC, language_code');
+        $languageStmt->execute($languageParams);
         $languageStats = $languageStmt->fetchAll();
+        if ($lang !== '' && !array_filter($languageStats, static fn (array $row): bool => $row['language_code'] === $lang)) {
+            array_unshift($languageStats, ['language_code' => $lang, 'total' => 0, 'active_total' => 0]);
+        }
         $languages = array_map(static fn ($row) => ['language_code' => $row['language_code']], $languageStats);
 
         $editing = null;

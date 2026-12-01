@@ -260,27 +260,8 @@ document.addEventListener('DOMContentLoaded', function () {
         running = true;
         if (dot) dot.classList.add('animate-pulse-soft');
         try {
-            // Sync active external tasks first so the list reflects completion
-            // and the coverage queue can advance without a page reload.
-            try {
-                const activeResponse = await fetch('/api/jobs/active', { credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json' } });
-                const activeJson = await activeResponse.json();
-                if (activeJson.success && Array.isArray(activeJson.data)) {
-                    for (const active of activeJson.data) {
-                        if (!active.id) continue;
-                        await fetch('/jobs/' + encodeURIComponent(active.id) + '/sync', {
-                            method: 'POST',
-                            credentials: 'same-origin',
-                            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                            body: new URLSearchParams({ _token: (window.ATLAS && window.ATLAS.csrf) || '' }).toString(),
-                            redirect: 'follow'
-                        });
-                    }
-                }
-            } catch (e) {
-                // Status refresh still works if the scraper is temporarily unavailable.
-            }
-
+            // Active external tasks are synced globally by assets/js/app.js;
+            // this function only refreshes the visible list markup.
             const url = new URL(window.location.href);
             url.searchParams.set('_live', String(Date.now()));
             const response = await fetch(url.toString(), {
@@ -316,6 +297,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
     window.setInterval(refreshLiveList, 10000);
+    document.addEventListener('atlas:jobs-synced', refreshLiveList);
     document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'visible') refreshLiveList();
     });
